@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: rifas
+      POSTGRES_USER: rifas
+      POSTGRES_PASSWORD: rifas
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rifas -d rifas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: rifas
+      DB_USERNAME: rifas
+      DB_PASSWORD: rifas
+    volumes:
+      - ./:/var/www
+      - ./certs:/certs:ro
+      - app_storage:/var/www/backend/storage/app
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
+  app_storage:

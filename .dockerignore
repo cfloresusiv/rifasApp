@@ -1,0 +1,8 @@
+.git
+.trae
+node_modules
+vendor
+backend/vendor
+frontend/node_modules
+certs
+db_data

@@ -1,0 +1,12 @@
+# IDE / tools
+.trae/
+.vscode/
+.idea/
+.DS_Store
+
+# Docker data
+certs/
+db_data/
+
+# Environment files
+*.local
