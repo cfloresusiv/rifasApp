@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { handle, type Env } from "../server/vales/api.ts";
 import { digitalPayload, printPayload, formatPrintCode, QR_WINDOW_MS } from "../server/vales/crypto.ts";
 import { createTestDb } from "./d1-shim.ts";
+import { createInvite } from "../server/vales/auth.ts";
 
 const T0 = new Date("2026-12-20T18:00:00Z");
 const at = (ms: number) => new Date(T0.getTime() + ms);
@@ -21,10 +22,27 @@ async function call(env: Env, method: string, path: string, opts: { body?: unkno
   return { status: res.status, data: (await res.json()) as any };
 }
 
-async function setup() {
+/** Crea un usuario con una invitación y devuelve la cookie de sesión. */
+export async function loginAs(env: Env, role: "owner" | "organizer" = "organizer", username = "cristian") {
+  const { code } = await createInvite(env, role, null, T0);
+  const res = await handle(
+    req("POST", "auth/activate", { body: { code, username, name: username, password: "clave-segura-1" } }),
+    env,
+    ["auth", "activate"],
+    T0,
+  );
+  assert.equal(res.status, 201);
+  const cookie = (res.headers.get("Set-Cookie") ?? "").split(";")[0];
+  return { Cookie: cookie };
+}
+
+async function setup(extra: Record<string, unknown> = {}) {
   const env: Env = { DB: createTestDb() };
+  const session = await loginAs(env);
   const created = await call(env, "POST", "events", {
+    headers: session,
     body: {
+      ...extra,
       name: "Fiesta de Navidad 2°B",
       orgName: "Directiva 2°B",
       eventDate: "2026-12-20",
@@ -40,7 +58,7 @@ async function setup() {
   const admin = { "X-Admin-Key": adminKey };
   const staff = { "X-Staff-Key": staffKey };
   const overview = await call(env, "GET", `events/${event.id}`, { headers: admin });
-  return { env, id: event.id as string, admin, staff, overview: overview.data };
+  return { env, id: event.id as string, admin, staff, session, overview: overview.data };
 }
 
 test("crea evento, descarta nombres vacíos y calcula totales", async () => {
@@ -56,8 +74,10 @@ test("crea evento, descarta nombres vacíos y calcula totales", async () => {
 
 test("valida datos al crear", async () => {
   const env: Env = { DB: createTestDb() };
-  assert.equal((await call(env, "POST", "events", { body: { name: "", products: [], participants: [] } })).status, 422);
-  assert.equal((await call(env, "POST", "events", { body: { name: "X", products: [{ name: "Helado" }], participants: [] } })).status, 422);
+  const headers = await loginAs(env);
+  assert.equal((await call(env, "POST", "events", { headers, body: { name: "", products: [], participants: [] } })).status, 422);
+  assert.equal((await call(env, "POST", "events", { headers, body: { name: "X", products: [{ name: "Helado" }], participants: [] } })).status, 422);
+  assert.equal((await call(env, "POST", "events", { body: { name: "X", products: [{ name: "Helado" }], participants: ["A"] } })).status, 401, "sin sesión no se crean eventos");
 });
 
 test("llaves: sin llave 401, el mesón no ve el panel del organizador", async () => {
@@ -274,4 +294,113 @@ test("QR único: sin teléfono identificado, evento cerrado o código falso", as
   await call(env, "POST", `events/${id}/status`, { headers: admin, body: { status: "closed" } });
   const closed = await call(env, "POST", `c/${code}/claim`, { headers: { "X-Device": "C".repeat(24) }, body: { participantId: sofia, productId: helado } });
   assert.equal(closed.data.result, "closed");
+});
+
+test("tope de niños por teléfono configurable por evento", async () => {
+  const { env, id, session, overview } = await setup({ perDeviceLimit: 1 });
+  assert.equal(overview.event.perDeviceLimit, 1);
+  const code = overview.event.publicCode as string;
+  const phone = { "X-Device": "D".repeat(24) };
+  const helado = overview.products[0].id;
+  const [k1, k2] = overview.participants.map((p: any) => p.id);
+  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phone, body: { participantId: k1, productId: helado } })).data.result, "ok");
+  const limited = await call(env, "POST", `c/${code}/claim`, { headers: phone, body: { participantId: k2, productId: helado } });
+  assert.equal(limited.data.result, "device_limit");
+  assert.equal(limited.data.limit, 1);
+  // El organizador lo sube a 2 desde su panel (con sesión, sin llave).
+  const s = await call(env, "POST", `events/${id}/settings`, { headers: session, body: { perDeviceLimit: 2 } });
+  assert.equal(s.data.perDeviceLimit, 2);
+  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phone, body: { participantId: k2, productId: helado } })).data.result, "ok");
+  assert.equal((await call(env, "GET", `c/${code}`, { headers: phone })).data.perDevice, 2);
+});
+
+test("ingreso: contraseña, bloqueo por intentos, sesión y salida", async () => {
+  const env: Env = { DB: createTestDb() };
+  const session = await loginAs(env, "owner", "Cristian");
+  const me = await call(env, "GET", "auth/me", { headers: session });
+  assert.deepEqual([me.data.user.username, me.data.user.role], ["cristian", "owner"]);
+  assert.equal((await call(env, "GET", "auth/me")).data.user, null);
+
+  const bad = await call(env, "POST", "auth/login", { body: { username: "cristian", password: "otra-clave" } });
+  assert.equal(bad.status, 401);
+  const unknown = await call(env, "POST", "auth/login", { body: { username: "nadie", password: "x" } });
+  assert.equal(unknown.data.error, bad.data.error, "mismo mensaje si el usuario no existe");
+
+  const res = await handle(req("POST", "auth/login", { body: { username: " CRISTIAN ", password: "clave-segura-1" } }), env, ["auth", "login"], T0);
+  assert.equal(res.status, 200);
+  const cookie = res.headers.get("Set-Cookie") ?? "";
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.match(cookie, /Secure/);
+  assert.doesNotMatch(JSON.stringify(await res.json()), /pass/);
+
+  for (let i = 0; i < 8; i++) await call(env, "POST", "auth/login", { body: { username: "cristian", password: "mala" } });
+  const locked = await call(env, "POST", "auth/login", { body: { username: "cristian", password: "clave-segura-1" } });
+  assert.equal(locked.status, 429, "8 fallos bloquean aunque después acierte");
+  const later = await call(env, "POST", "auth/login", { body: { username: "cristian", password: "clave-segura-1" } }, at(16 * 60_000));
+  assert.equal(later.status, 200, "pasados 15 minutos vuelve a entrar");
+
+  await call(env, "POST", "auth/logout", { headers: session });
+  assert.equal((await call(env, "GET", "auth/me", { headers: session })).data.user, null);
+});
+
+test("invitaciones: un solo uso; solo el administrador invita y ve usuarios", async () => {
+  const env: Env = { DB: createTestDb() };
+  const owner = await loginAs(env, "owner", "cristian");
+  const inv = await call(env, "POST", "admin/invites", { headers: owner, body: { role: "organizer" } });
+  assert.equal(inv.status, 201);
+  const code = inv.data.code as string;
+  assert.equal((await call(env, "GET", `auth/invite/${code}`)).data.valid, true);
+  const act = await call(env, "POST", "auth/activate", { body: { code, username: "esposa", password: "corta" } });
+  assert.equal(act.status, 422, "contraseña corta");
+  assert.equal((await call(env, "POST", "auth/activate", { body: { code, username: "cristian", password: "clave-larga-2" } })).status, 409);
+  assert.equal((await call(env, "POST", "auth/activate", { body: { code, username: "esposa", password: "clave-larga-2" } })).status, 201);
+  assert.equal((await call(env, "POST", "auth/activate", { body: { code, username: "otra", password: "clave-larga-3" } })).status, 410, "segundo uso");
+  assert.equal((await call(env, "GET", `auth/invite/${code}`)).data.valid, false);
+
+  const login = await handle(req("POST", "auth/login", { body: { username: "esposa", password: "clave-larga-2" } }), env, ["auth", "login"], T0);
+  const org = { Cookie: (login.headers.get("Set-Cookie") ?? "").split(";")[0] };
+  assert.equal((await call(env, "GET", "admin/users", { headers: org })).status, 403);
+  assert.equal((await call(env, "POST", "admin/invites", { headers: org, body: {} })).status, 403);
+  const users = await call(env, "GET", "admin/users", { headers: owner });
+  assert.deepEqual(users.data.users.map((u: any) => u.username), ["cristian", "esposa"]);
+
+  // Desactivar corta la sesión del organizador.
+  const esposaId = users.data.users[1].id;
+  await call(env, "POST", `admin/users/${esposaId}/status`, { headers: owner, body: { status: "disabled" } });
+  assert.equal((await call(env, "GET", "auth/me", { headers: org })).data.user, null);
+  assert.equal((await call(env, "POST", `admin/users/${users.data.users[0].id}/status`, { headers: owner, body: { status: "disabled" } })).status, 422);
+});
+
+test("cada organizador ve y maneja solo sus eventos; el administrador ve todos", async () => {
+  const { env, id } = await setup();
+  const other = await loginAs(env, "organizer", "otro");
+  assert.equal((await call(env, "GET", `events/${id}`, { headers: other })).status, 401);
+  assert.equal((await call(env, "GET", "admin/events", { headers: other })).data.events.length, 0);
+  const owner = await loginAs(env, "owner", "jefe");
+  const all = await call(env, "GET", "admin/events", { headers: owner });
+  assert.equal(all.data.events.length, 1);
+  assert.equal(all.data.events[0].kids, 3);
+  assert.equal((await call(env, "GET", `events/${id}`, { headers: owner })).status, 200);
+});
+
+test("catálogo: alimentos y tipos de evento; solo el administrador lo cambia", async () => {
+  const env: Env = { DB: createTestDb() };
+  const owner = await loginAs(env, "owner", "cristian");
+  const org = await loginAs(env, "organizer", "esposa");
+  assert.equal((await call(env, "GET", "admin/catalog")).status, 401);
+  const cat = await call(env, "GET", "admin/catalog", { headers: org });
+  assert.ok(cat.data.products.some((p: any) => p.name === "Helado"));
+  assert.ok(cat.data.types.some((t: any) => t.name === "Fiesta de Navidad"));
+  assert.equal((await call(env, "POST", "admin/catalog", { headers: org, body: { kind: "product", name: "Torta" } })).status, 403);
+  const add = await call(env, "POST", "admin/catalog", { headers: owner, body: { kind: "product", name: "Torta", emoji: "🎂" } });
+  assert.equal(add.status, 201);
+  await call(env, "POST", `admin/catalog/${add.data.item.id}/delete`, { headers: owner });
+  assert.ok(!(await call(env, "GET", "admin/catalog", { headers: owner })).data.products.some((p: any) => p.name === "Torta"));
+});
+
+test("pedidos con cuerpo desde otro sitio se rechazan", async () => {
+  const env: Env = { DB: createTestDb() };
+  const res = await call(env, "POST", "auth/login", { headers: { Origin: "https://malo.example" }, body: { username: "a", password: "b" } });
+  assert.equal(res.status, 403);
 });

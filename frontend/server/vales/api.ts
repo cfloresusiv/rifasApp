@@ -12,35 +12,11 @@ import {
   safeEqual,
   sha256Hex,
 } from "./crypto.ts";
+import { HttpError, LIMITS, cleanEmoji, cleanText, json, readJson, type D1Statement, type Env } from "./http.ts";
+import { authRoutes, sessionUser, type SessionUser } from "./auth.ts";
 
-// ---- Tipos mínimos de D1 (los mismos que expone Cloudflare) ----
-export interface D1Result<T = unknown> {
-  results?: T[];
-  meta?: { changes?: number };
-}
-export interface D1Statement {
-  bind(...values: unknown[]): D1Statement;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
-  run(): Promise<D1Result>;
-}
-export interface D1Like {
-  prepare(sql: string): D1Statement;
-  batch(statements: D1Statement[]): Promise<D1Result[]>;
-}
-export interface Env {
-  DB: D1Like;
-}
-
-// ---- Límites ----
-export const LIMITS = {
-  participants: 600,
-  products: 6,
-  qtyPerPerson: 10,
-  nameLength: 80,
-  undoStaffMs: 2 * 60_000,
-  childrenPerDevice: 4,
-};
+export type { D1Like, D1Result, D1Statement, Env } from "./http.ts";
+export { LIMITS } from "./http.ts";
 
 // ---- Filas ----
 interface EventRow {
@@ -53,6 +29,9 @@ interface EventRow {
   status: string;
   created_at: string;
   public_code: string | null;
+  owner_user_id?: string | null;
+  per_device_limit?: number | null;
+  event_type?: string | null;
 }
 interface ProductRow {
   id: string;
@@ -87,41 +66,6 @@ interface RedemptionRow {
   device_id?: string | null;
 }
 
-class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
-
-const cleanText = (value: unknown, max = LIMITS.nameLength): string =>
-  typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
-
-const cleanEmoji = (value: unknown): string => {
-  const v = typeof value === "string" ? value.trim() : "";
-  return v && [...v].length <= 4 ? v : "🎁";
-};
-
-async function readJson(request: Request): Promise<Record<string, unknown>> {
-  try {
-    const body = await request.json();
-    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  } catch {
-    throw new HttpError(400, "El cuerpo de la solicitud no es JSON válido.");
-  }
-}
-
 // ---- Acceso ----
 type Role = "admin" | "staff";
 
@@ -131,8 +75,10 @@ async function loadEvent(env: Env, eventId: string): Promise<EventRow> {
   return event;
 }
 
-/** Devuelve el rol de quien llama según la llave que envía. El admin también puede operar el mesón. */
-async function authorize(request: Request, event: EventRow, needed: Role): Promise<Role> {
+/** Devuelve el rol de quien llama: sesión del dueño del evento (o administrador) o la llave del evento. */
+async function authorize(request: Request, env: Env, event: EventRow, needed: Role, now: Date): Promise<Role> {
+  const user = await sessionUser(request, env, now);
+  if (user && (user.role === "owner" || user.id === event.owner_user_id)) return "admin";
   const adminKey = request.headers.get("X-Admin-Key");
   if (adminKey && safeEqual(await sha256Hex(adminKey), event.admin_key_hash)) return "admin";
   if (needed === "staff") {
@@ -200,6 +146,11 @@ async function eventStats(env: Env, eventId: string, products: ProductRow[]) {
   };
 }
 
+const perDeviceOf = (event: EventRow) =>
+  Math.min(LIMITS.maxPerDevice, Math.max(1, Number(event.per_device_limit) || LIMITS.childrenPerDevice));
+const cleanPerDevice = (v: unknown) =>
+  Math.min(LIMITS.maxPerDevice, Math.max(1, Math.floor(Number(v)) || LIMITS.childrenPerDevice));
+
 const publicEvent = (e: EventRow) => ({
   id: e.id,
   name: e.name,
@@ -207,6 +158,8 @@ const publicEvent = (e: EventRow) => ({
   eventDate: e.event_date,
   status: e.status,
   createdAt: e.created_at,
+  type: e.event_type ?? null,
+  perDeviceLimit: perDeviceOf(e),
 });
 
 // ---- Participantes ----
@@ -245,7 +198,7 @@ async function insertParticipants(env: Env, eventId: string, list: { name: strin
 
 // ---- Handlers ----
 
-async function createEvent(request: Request, env: Env, now: Date) {
+async function createEvent(request: Request, env: Env, user: SessionUser, now: Date) {
   const body = await readJson(request);
   const name = cleanText(body.name);
   if (!name) throw new HttpError(422, "Ponle un nombre al evento.");
@@ -274,8 +227,9 @@ async function createEvent(request: Request, env: Env, now: Date) {
 
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO vale_events (id, name, org_name, event_date, admin_key_hash, staff_key_hash, status, created_at, public_code)
-       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      `INSERT INTO vale_events (id, name, org_name, event_date, admin_key_hash, staff_key_hash, status, created_at, public_code,
+                               owner_user_id, per_device_limit, event_type)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       name,
@@ -285,6 +239,9 @@ async function createEvent(request: Request, env: Env, now: Date) {
       await sha256Hex(staffKey),
       iso,
       newId(12),
+      user.id,
+      cleanPerDevice(body.perDeviceLimit),
+      cleanText(body.eventType, 40) || null,
     ),
     ...products.map((p: { name: string; emoji: string; qty: number; position: number }) =>
       env.DB.prepare(
@@ -664,7 +621,7 @@ async function selfServiceInfo(request: Request, env: Env, code: string, now: Da
       used: Object.fromEntries(products.map((pr) => [pr.id, used.get(`${p.id}:${pr.id}`)?.n ?? 0])),
     })),
     mine: mine.map((m) => ({ participantId: m.participant_id, productId: m.product_id, at: m.created_at })),
-    perDevice: LIMITS.childrenPerDevice,
+    perDevice: perDeviceOf(event),
     stats: await eventStats(env, event.id, products),
     serverTime: now.toISOString(),
   });
@@ -693,8 +650,9 @@ async function selfServiceClaim(request: Request, env: Env, code: string, now: D
   // Un teléfono puede canjear por sus hijos (hasta un tope), para que nadie retire lo de todo el curso.
   const mine = await deviceClaims(env, event.id, device);
   const kids = new Set(mine.map((m) => m.participant_id));
-  if (!kids.has(participant.id) && kids.size >= LIMITS.childrenPerDevice) {
-    return reply("device_limit", { participant: who, product: productInfo, limit: LIMITS.childrenPerDevice });
+  const perDevice = perDeviceOf(event);
+  if (!kids.has(participant.id) && kids.size >= perDevice) {
+    return reply("device_limit", { participant: who, product: productInfo, limit: perDevice });
   }
 
   const redemptionId = newId(14);
@@ -721,7 +679,13 @@ export async function handle(request: Request, env: Env, path: string[], now: Da
     const method = request.method.toUpperCase();
     const [a, b, c, d, e] = path;
 
-    if (a === "events" && !b && method === "POST") return await createEvent(request, env, now);
+    const auth = await authRoutes(request, env, path, now);
+    if (auth) return auth;
+    if (a === "events" && !b && method === "POST") {
+      const user = await sessionUser(request, env, now);
+      if (!user) throw new HttpError(401, "Ingresa con tu usuario para crear eventos.");
+      return await createEvent(request, env, user, now);
+    }
     if (a === "v" && b && !c && method === "GET") return await publicVale(request, env, b, now);
     if (a === "c" && b && !c && method === "GET") return await selfServiceInfo(request, env, b, now);
     if (a === "c" && b && c === "claim" && method === "POST") return await selfServiceClaim(request, env, b, now);
@@ -729,36 +693,43 @@ export async function handle(request: Request, env: Env, path: string[], now: Da
     if (a === "events" && b) {
       const event = await loadEvent(env, b);
       if (!c && method === "GET") {
-        const role = await authorize(request, event, "staff");
+        const role = await authorize(request, env, event, "staff", now);
         return role === "admin" ? await adminOverview(env, event) : await staffOverview(env, event);
       }
       if (c === "redeem" && method === "POST") {
-        const role = await authorize(request, event, "staff");
+        const role = await authorize(request, env, event, "staff", now);
         return await redeem(request, env, event, role, now);
       }
       if (c === "participants" && !d && method === "GET") {
-        await authorize(request, event, "staff");
+        await authorize(request, env, event, "staff", now);
         return await searchParticipants(request, env, event);
       }
       if (c === "redemptions" && d && e === "undo" && method === "POST") {
-        const role = await authorize(request, event, "staff");
+        const role = await authorize(request, env, event, "staff", now);
         return await undoRedemption(env, event, role, d, now);
       }
       // Desde aquí, solo el organizador.
       if (c === "participants" && !d && method === "POST") {
-        await authorize(request, event, "admin");
+        await authorize(request, env, event, "admin", now);
         return await addParticipants(request, env, event, now);
       }
       if (c === "participants" && d && e && method === "POST") {
-        await authorize(request, event, "admin");
+        await authorize(request, env, event, "admin", now);
         return await participantAction(env, event, d, e);
       }
       if (c === "status" && method === "POST") {
-        await authorize(request, event, "admin");
+        await authorize(request, env, event, "admin", now);
         return await setStatus(request, env, event);
       }
+      if (c === "settings" && method === "POST") {
+        await authorize(request, env, event, "admin", now);
+        const body = await readJson(request);
+        const perDeviceLimit = cleanPerDevice(body.perDeviceLimit);
+        await env.DB.prepare("UPDATE vale_events SET per_device_limit = ? WHERE id = ?").bind(perDeviceLimit, event.id).run();
+        return json({ ok: true, perDeviceLimit });
+      }
       if (c === "staff-key" && method === "POST") {
-        await authorize(request, event, "admin");
+        await authorize(request, env, event, "admin", now);
         return await rotateStaffKey(env, event);
       }
     }

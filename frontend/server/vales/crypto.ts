@@ -90,3 +90,18 @@ export function parseCode(raw: string): ParsedCode {
   }
   return { kind: "invalid" };
 }
+
+// ---- Contraseñas (PBKDF2-SHA256; Workers admite hasta 100 000 iteraciones) ----
+export const PBKDF2_ITERATIONS = 100_000;
+
+export async function hashPassword(password: string, saltHex?: string): Promise<{ hash: string; salt: string }> {
+  const salt = saltHex ?? toHex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+  const saltBytes = new Uint8Array(salt.match(/../g)!.map((h) => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: saltBytes, iterations: PBKDF2_ITERATIONS },
+    key,
+    256,
+  );
+  return { hash: toHex(bits), salt };
+}
