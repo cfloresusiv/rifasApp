@@ -93,7 +93,6 @@ function CreateForm() {
           participants: people,
         },
       });
-      saveKey("admin", res.event.id, res.adminKey);
       saveKey("staff", res.event.id, res.staffKey);
       rememberEvent({ id: res.event.id, name: res.event.name, createdAt: new Date().toISOString() });
       navigate(`/vales/e/${res.event.id}?nuevo=1`, { replace: true });
