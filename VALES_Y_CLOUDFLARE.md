@@ -1,0 +1,65 @@
+# Vales USIV y despliegue en Cloudflare
+
+## Qué es
+
+Un módulo dentro de rifasApp para entregar **N cosas por persona sin que se repitan**: un helado por niño en la
+fiesta del curso, una colación por alumno, un regalo por invitado. Vive en `/vales` y no depende del login ni del
+backend Laravel de las rifas: corre entero en Cloudflare Pages (pantallas + funciones) con una base D1.
+
+| Pantalla | Ruta | Quién |
+|---|---|---|
+| Inicio y mis eventos | `/vales` | organizador |
+| Crear evento (4 pasos) | `/vales/nuevo` | organizador |
+| Panel en vivo | `/vales/e/:id#k=LLAVE_ADMIN` | organizador |
+| Imprimir vales (8 por hoja) | `/vales/e/:id/imprimir` | organizador |
+| Mesón: escanear / código / nombre | `/vales/e/:id/meson#k=LLAVE_MESON` | quien entrega |
+| Vale del niño | `/v/:token` | familia |
+
+## Controles para que nadie se pase de listo
+
+- **Un solo uso por producto**: el canje es una sola sentencia atómica en D1; dos mesones escaneando a la vez no
+  pueden entregar dos veces (hay prueba para eso).
+- **Vale nominativo**: el mesón ve el nombre del niño en grande y confirma que es él.
+- **QR que cambia cada 15 s**, firmado con una llave propia del vale: una captura de pantalla deja de servir en
+  menos de un minuto y el mesón muestra «QR vencido».
+- **El vale queda amarrado al primer teléfono que lo abre**. Si un papá reenvía el link, en el otro teléfono sale
+  bloqueado. El organizador puede «liberar teléfono» si la familia cambia de celular.
+- **Vale impreso** para quien no tiene celular: QR y código `XXXX-XXXX` únicos, también de un solo uso.
+- **Reemitir** anula link y código anteriores (vale perdido o filtrado). **Anular** deja el vale sin efecto.
+- **Llaves separadas**: el organizador tiene la llave del panel; el mesón tiene otra que solo canjea, no ve la
+  lista ni los links. Se puede rotar la del mesón en cualquier momento. Las llaves viajan en el `#` del link, nunca
+  llegan a logs del servidor, y en la base se guardan solo como hash.
+- **Deshacer**: el mesón puede corregir un error durante 2 minutos; después, solo el organizador.
+- **Entrega manual por nombre** (niño presente sin vale) queda marcada como manual en el panel.
+- **Cerrar evento** bloquea todos los canjes.
+
+## Desarrollo local
+
+```bash
+cd frontend
+npm ci
+npm test           # pruebas de la API de vales (Node 22, sin dependencias extra)
+npm run pages:dev  # compila, migra la D1 local y sirve todo en http://localhost:8788
+```
+
+## Despliegue automático (GitHub Actions → Cloudflare Pages)
+
+El flujo `.github/workflows/deploy-cloudflare.yml` corre al subir a `master` o a mano (Actions → «Desplegar en
+Cloudflare» → Run workflow). Revisa tipos, lint y pruebas, compila, crea la base D1 y el proyecto de Pages si no
+existen, aplica migraciones y publica.
+
+Solo necesita dos secretos en GitHub (Settings → Secrets and variables → Actions → New repository secret):
+
+1. `CLOUDFLARE_ACCOUNT_ID`: en el panel de Cloudflare, Workers & Pages → el id aparece a la derecha
+   («Account ID»).
+2. `CLOUDFLARE_API_TOKEN`: Mi perfil → API Tokens → Create Token → «Create Custom Token» con estos permisos de
+   **cuenta**:
+   - Cloudflare Pages: Edit
+   - D1: Edit
+   - Account Settings: Read
+
+La primera vez queda en `https://rifasapp.pages.dev` (o con un sufijo si el nombre está tomado). Para un dominio
+propio, en Pages → rifasapp → Custom domains (ej. `vales.usiv.cl`).
+
+> Las rifas (backend Laravel) no corren en Cloudflare. El sitio publicado sirve las pantallas de rifas, pero esas
+> necesitan `VITE_API_BASE_URL` apuntando a donde corra el Laravel. El módulo de vales funciona solo.

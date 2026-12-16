@@ -23,7 +23,13 @@ export default function Home() {
             <div className="text-zinc-100">Rifas</div>
             <div className="text-zinc-400">participación pública + administración privada</div>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              to="/vales"
+              className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-sm text-zinc-200 ring-1 ring-zinc-800 transition hover:bg-zinc-800"
+            >
+              🍦 Vales
+            </Link>
             <Link
               to="/login"
               className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-sm text-zinc-200 ring-1 ring-zinc-800 transition hover:bg-zinc-800"

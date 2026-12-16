@@ -1,0 +1,246 @@
+// Piezas de interfaz del módulo de vales, con lenguaje visual tipo Apple:
+// fondo gris claro, tarjetas blancas redondeadas, tipografía del sistema, un solo color de acento.
+import { Check, ChevronLeft, Copy, Loader2 } from "lucide-react";
+import { useCallback, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+
+export function cx(...parts: (string | false | null | undefined)[]) {
+  return parts.filter(Boolean).join(" ");
+}
+
+export function Screen({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cx("vales min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased", className)}>{children}</div>
+  );
+}
+
+export function NavBar({ back, title, right }: { back?: string; title?: string; right?: ReactNode }) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-black/5 bg-[#f5f5f7]/80 backdrop-blur-xl backdrop-saturate-150 print:hidden">
+      <div className="mx-auto flex h-12 max-w-3xl items-center gap-2 px-4">
+        {back ? (
+          <Link to={back} className="-ml-2 flex items-center text-[17px] text-[#0071e3] active:opacity-50">
+            <ChevronLeft className="h-6 w-6" strokeWidth={2.2} />
+            <span>Atrás</span>
+          </Link>
+        ) : (
+          <Link to="/vales" className="text-[15px] font-semibold tracking-tight">
+            Vales <span className="font-normal text-[#6e6e73]">· USIV</span>
+          </Link>
+        )}
+        {title && <div className="absolute left-1/2 -translate-x-1/2 text-[17px] font-semibold">{title}</div>}
+        <div className="ml-auto flex items-center gap-2">{right}</div>
+      </div>
+    </header>
+  );
+}
+
+export function LargeTitle({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: ReactNode }) {
+  return (
+    <div className="mb-6">
+      {eyebrow && <div className="text-[13px] font-semibold uppercase tracking-wide text-[#6e6e73]">{eyebrow}</div>}
+      <h1 className="text-balance text-[34px] font-bold leading-[1.1] tracking-tight">{title}</h1>
+      {subtitle && <p className="mt-2 text-pretty text-[17px] leading-snug text-[#6e6e73]">{subtitle}</p>}
+    </div>
+  );
+}
+
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
+  return <section className={cx("rounded-[22px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]", className)}>{children}</section>;
+}
+
+export function SectionLabel({ children }: { children: ReactNode }) {
+  return <div className="mb-2 ml-4 mt-7 text-[13px] uppercase tracking-wide text-[#6e6e73]">{children}</div>;
+}
+
+type Variant = "primary" | "secondary" | "plain" | "danger" | "success";
+
+export function Button({
+  variant = "primary",
+  size = "md",
+  loading,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" | "lg"; loading?: boolean }) {
+  const styles: Record<Variant, string> = {
+    primary: "bg-[#0071e3] text-white hover:bg-[#0077ed]",
+    secondary: "bg-[#e8e8ed] text-[#1d1d1f] hover:bg-[#dedee3]",
+    plain: "bg-transparent text-[#0071e3] hover:bg-[#0071e3]/5",
+    danger: "bg-[#ff3b30]/10 text-[#d70015] hover:bg-[#ff3b30]/15",
+    success: "bg-[#34c759] text-white",
+  };
+  const sizes = { sm: "h-8 px-3.5 text-[14px]", md: "h-11 px-5 text-[17px]", lg: "h-[52px] px-6 text-[17px]" };
+  return (
+    <button
+      {...rest}
+      disabled={rest.disabled || loading}
+      className={cx(
+        "inline-flex select-none items-center justify-center gap-2 rounded-full font-medium transition active:scale-[0.98] disabled:opacity-40",
+        styles[variant],
+        sizes[size],
+        className,
+      )}
+    >
+      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+      {children}
+    </button>
+  );
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex rounded-[10px] bg-[#767680]/[0.12] p-[2px]" role="tablist">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="tab"
+          aria-selected={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cx(
+            "flex-1 rounded-[8px] px-3 py-1.5 text-[14px] font-medium transition",
+            value === o.value ? "bg-white shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]" : "text-[#1d1d1f]/80",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Ring({ value, total, size = 76, stroke = 8, color = "#34c759", children }: {
+  value: number;
+  total: number;
+  size?: number;
+  stroke?: number;
+  color?: string;
+  children?: ReactNode;
+}) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const pct = total > 0 ? Math.min(1, value / total) : 0;
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeOpacity={0.15} strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct)}
+          style={{ transition: "stroke-dashoffset 600ms cubic-bezier(.2,.8,.2,1)" }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center">{children}</div>
+    </div>
+  );
+}
+
+export function Pill({ tone = "gray", children }: { tone?: "gray" | "green" | "red" | "orange" | "blue"; children: ReactNode }) {
+  const tones = {
+    gray: "bg-[#e8e8ed] text-[#6e6e73]",
+    green: "bg-[#34c759]/15 text-[#248a3d]",
+    red: "bg-[#ff3b30]/12 text-[#d70015]",
+    orange: "bg-[#ff9f0a]/15 text-[#c93400]",
+    blue: "bg-[#0071e3]/10 text-[#0066cc]",
+  };
+  return <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-semibold", tones[tone])}>{children}</span>;
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block px-4 py-3">
+      <div className="text-[13px] text-[#6e6e73]">{label}</div>
+      <div className="mt-0.5">{children}</div>
+      {hint && <div className="mt-1 text-[12px] text-[#86868b]">{hint}</div>}
+    </label>
+  );
+}
+
+export const inputClass =
+  "w-full bg-transparent text-[17px] text-[#1d1d1f] placeholder:text-[#c7c7cc] focus:outline-none";
+
+export function Divider() {
+  return <div className="ml-4 h-px bg-black/[0.08]" />;
+}
+
+export function useCopy() {
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = useCallback(async (text: string, id = text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(id);
+    window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 1600);
+  }, []);
+  return { copied, copy };
+}
+
+export function CopyButton({ text, label = "Copiar", id }: { text: string; label?: string; id?: string }) {
+  const { copied, copy } = useCopy();
+  const done = copied === (id ?? text);
+  return (
+    <Button variant="secondary" size="sm" onClick={() => copy(text, id ?? text)}>
+      {done ? <Check className="h-4 w-4 text-[#34c759]" /> : <Copy className="h-4 w-4" />}
+      {done ? "Copiado" : label}
+    </Button>
+  );
+}
+
+export function Spinner({ label = "Cargando…" }: { label?: string }) {
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-[#6e6e73]">
+      <Loader2 className="h-6 w-6 animate-spin" />
+      <div className="text-[15px]">{label}</div>
+    </div>
+  );
+}
+
+export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mx-auto flex min-h-[60vh] max-w-sm flex-col items-center justify-center px-6 text-center">
+      <div className="mb-4 text-5xl">{icon}</div>
+      <div className="text-[22px] font-semibold tracking-tight">{title}</div>
+      {body && <div className="mt-2 text-[15px] leading-snug text-[#6e6e73]">{body}</div>}
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  );
+}
+
+export const timeOf = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }) : "";
+
+export const dateLabel = (d: string | null | undefined) => {
+  if (!d) return "";
+  const date = new Date(`${d}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? d : date.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
+};

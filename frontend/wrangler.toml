@@ -1,0 +1,11 @@
+# Cloudflare Pages: sitio (dist) + funciones (functions/) + base D1 para los vales.
+# El flujo de GitHub Actions crea el proyecto y la base si no existen y completa database_id.
+name = "rifasapp"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rifasapp-vales"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

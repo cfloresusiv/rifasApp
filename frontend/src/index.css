@@ -12,3 +12,45 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+/* ---- Módulo de vales ---- */
+.vales {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@keyframes vales-scan {
+  0%, 100% { top: 8%; }
+  50% { top: 92%; }
+}
+.vales-scanline { animation: vales-scan 2.4s ease-in-out infinite; }
+
+@keyframes vales-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.vales-pop { animation: vales-pop 180ms cubic-bezier(.2,.8,.2,1); }
+
+/* Brillo en movimiento sobre el pase: una captura de pantalla queda congelada y se nota. */
+@keyframes vales-shine {
+  from { transform: translateX(-120%) skewX(-20deg); }
+  to { transform: translateX(260%) skewX(-20deg); }
+}
+.vales-live::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: vales-shine 3s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vales-scanline, .vales-live::after, .vales-pop { animation: none; }
+}
+
+@media print {
+  @page { margin: 10mm; }
+  .vales-print-sheet { display: grid; grid-template-columns: 1fr 1fr; }
+  .vales-print-card { break-inside: avoid; height: 64mm; }
+}
