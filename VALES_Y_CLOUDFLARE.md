@@ -1,4 +1,4 @@
-# Vales USIV y despliegue en Cloudflare
+# Canjea USIV y despliegue en Cloudflare
 
 ## Qué es
 
@@ -89,8 +89,8 @@ Solo necesita dos secretos en GitHub (Settings → Secrets and variables → Act
    - D1: Edit
    - Account Settings: Read
 
-La primera vez queda en `https://rifasapp.pages.dev` (o con un sufijo si el nombre está tomado). Para un dominio
-propio, en Pages → rifasapp → Custom domains (ej. `vales.usiv.cl`).
+La primera vez queda en `https://canjea-usiv.pages.dev` (o con un sufijo si el nombre está tomado). Para un dominio
+propio, en Pages → canjea-usiv → Custom domains (ej. `canjea.usiv.cl`).
 
 > Las rifas (backend Laravel) no corren en Cloudflare. El sitio publicado sirve las pantallas de rifas, pero esas
 > necesitan `VITE_API_BASE_URL` apuntando a donde corra el Laravel. El módulo de vales funciona solo.

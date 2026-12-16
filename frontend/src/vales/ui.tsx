@@ -48,7 +48,7 @@ export function NavBar({ back, title, right }: { back?: string; title?: string; 
           </Link>
         ) : (
           <Link to="/vales" className="text-[15px] font-semibold tracking-tight">
-            Vales <span className="font-normal text-[#6e6e73]">· USIV</span>
+            Canjea <span className="font-normal text-[#6e6e73]">USIV</span>
           </Link>
         )}
         {title && <div className="absolute left-1/2 -translate-x-1/2 text-[17px] font-semibold">{title}</div>}

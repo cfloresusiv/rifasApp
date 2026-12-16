@@ -1,4 +1,4 @@
-# Publica el frontend de rifasApp y el módulo de vales en Cloudflare Pages (con base D1).
+# Publica Canjea USIV (vales) y el frontend de rifas en Cloudflare Pages (con base D1).
 # Corre solo al subir cambios a master o a mano desde la pestaña Actions.
 # Necesita dos secretos del repositorio: CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID.
 name: Desplegar en Cloudflare
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_NAME: rifasapp
+  PROJECT_NAME: canjea-usiv
   D1_NAME: rifasapp-vales
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

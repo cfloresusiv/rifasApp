@@ -39,7 +39,8 @@ export default function App() {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={vales(<ValesHome />)} />
+        <Route path="/rifas" element={<Home />} />
         <Route path="/r/:slug" element={<RafflePublic />} />
         <Route path="/r/:slug/checkout" element={<Checkout />} />
         <Route path="/login" element={<Login />} />

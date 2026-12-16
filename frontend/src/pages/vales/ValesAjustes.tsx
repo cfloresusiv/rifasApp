@@ -131,7 +131,7 @@ export default function ValesAjustes() {
                   <WhatsAppButton
                     size="sm"
                     label="Enviar por WhatsApp"
-                    text={`Hola 👋 Te invito a organizar eventos en Vales USIV. Crea tu cuenta aquí (sirve una vez y vence en 7 días):\n${invite}`}
+                    text={`Hola 👋 Te invito a organizar eventos en Canjea USIV. Crea tu cuenta aquí (sirve una vez y vence en 7 días):\n${invite}`}
                   />
                   <CopyButton text={invite} label="Copiar link" />
                 </div>
