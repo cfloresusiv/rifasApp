@@ -17,6 +17,21 @@ backend Laravel de las rifas: corre entero en Cloudflare Pages (pantallas + func
 | Mesón: escanear / código / nombre | `/vales/e/:id/meson#k=LLAVE_MESON` | quien entrega |
 | Vale del niño | `/v/:token` | familia |
 
+## Administración (usuario y contraseña)
+
+- Solo quien tiene cuenta crea eventos. Entra en `/vales/ingresar`.
+- Roles: **administrador** (invita organizadores, los desactiva, maneja el catálogo de alimentos y tipos de evento,
+  ve todos los eventos) y **organizador** (crea y maneja sus propios eventos).
+- Las cuentas se crean solo con una invitación de un solo uso que vence en 7 días (`/vales/activar#c=…`). El
+  administrador la genera en Ajustes y la manda por WhatsApp; la persona elige su usuario y contraseña.
+- Contraseñas con PBKDF2-SHA256 (100.000 vueltas, sal propia). Sesión en cookie HttpOnly, Secure, SameSite=Strict,
+  solo para `/api/vales`, 30 días. Tras 8 intentos fallidos el usuario queda bloqueado 15 minutos.
+- **Primer administrador**: se crea con una invitación de rol `owner` insertada directo en D1 (en la tabla
+  `vale_invites` va el SHA-256 del código, nunca el código).
+- Cada evento tiene su tope de **niños por teléfono** (1 a 10, por defecto 4), configurable al crearlo y en el panel.
+- **Compartir por WhatsApp**: el panel y el afiche abren WhatsApp con el mensaje y el link del evento listos para el
+  grupo del curso o cada papá. El envío automático necesitaría la API de WhatsApp Business (pagada).
+
 ## Cómo se usa en la fiesta
 
 1. El organizador crea el evento (qué se entrega, cuántos por niño, lista del curso) e imprime el afiche.
@@ -29,7 +44,7 @@ Los vales individuales por niño (link y vale impreso) siguen disponibles como o
 
 ## Controles para que nadie se pase de listo
 
-- **QR del evento**: cada nombre se canjea las veces configuradas y nada más; un teléfono puede canjear por varios hijos (hasta 4 niños distintos, para que nadie retire lo de todo el curso);
+- **QR del evento**: cada nombre se canjea las veces configuradas y nada más; un teléfono puede canjear por varios hijos (hasta el tope del evento, 4 por defecto, para que nadie retire lo de todo el curso);
   la pantalla verde tiene fondo en movimiento y reloj con segundos, y a los 3 minutos deja de ser verde, así que una
   captura no sirve.
 

@@ -1,22 +1,36 @@
 // Afiche para el mesón: un QR grande que cada familia escanea antes de recibir.
 import { ExternalLink, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { valesApi, type AdminOverview } from "@/vales/api";
+import { Link, useParams } from "react-router-dom";
+import { valesApi, ValesError, type AdminOverview } from "@/vales/api";
+import { canjeMessage, loginPath } from "@/vales/session";
 import { canjeLink, takeKey } from "@/vales/keys";
 import { QrCode } from "@/vales/QrCode";
-import { Button, CopyButton, EmptyState, NavBar, Screen, Spinner, dateLabel } from "@/vales/ui";
+import { Button, CopyButton, EmptyState, NavBar, Screen, Spinner, WhatsAppButton, dateLabel } from "@/vales/ui";
 
 export default function ValesAfiche() {
   const { id = "" } = useParams();
   const [adminKey] = useState(() => takeKey("admin", id));
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [denied, setDenied] = useState(false);
 
   useEffect(() => {
-    if (adminKey) valesApi<AdminOverview>(`events/${id}`, { adminKey }).then(setData).catch(() => setData(null));
+    valesApi<AdminOverview>(`events/${id}`, { adminKey })
+      .then(setData)
+      .catch((e) => setDenied(e instanceof ValesError && e.status === 401));
   }, [adminKey, id]);
 
-  if (!adminKey) return <Screen><NavBar /><EmptyState icon="🔒" title="Necesitas el link del organizador" /></Screen>;
+  if (denied)
+    return (
+      <Screen>
+        <NavBar />
+        <EmptyState
+          icon="🔒"
+          title="Ingresa para ver este evento"
+          action={<Link to={loginPath()} className="inline-flex h-11 items-center rounded-full bg-[#0071e3] px-6 text-[17px] font-medium text-white">Ingresar</Link>}
+        />
+      </Screen>
+    );
   if (!data?.event.publicCode) return <Screen><NavBar back={`/vales/e/${id}`} /><Spinner /></Screen>;
 
   const link = canjeLink(data.event.publicCode);
@@ -35,6 +49,7 @@ export default function ValesAfiche() {
           <Button onClick={() => window.print()}>
             <Printer className="h-4 w-4" /> Imprimir
           </Button>
+          <WhatsAppButton size="sm" text={canjeMessage(data.event.name, `tu ${data.products.map((p) => `${p.emoji} ${p.name.toLowerCase()}`).join(" o ")}`, link)} />
           <CopyButton text={link} label="Copiar link" />
           <a href={link} target="_blank" rel="noopener" className="inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium text-[#0071e3] hover:bg-[#0071e3]/5">
             <ExternalLink className="h-4 w-4" /> Probar

@@ -63,6 +63,8 @@ export type EventInfo = {
   status: "active" | "closed";
   createdAt: string;
   publicCode?: string;
+  type?: string | null;
+  perDeviceLimit?: number;
 };
 
 export type Stats = {

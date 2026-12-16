@@ -21,6 +21,9 @@ const ValesPrint = lazy(() => import("@/pages/vales/ValesPrint"));
 const ValePublic = lazy(() => import("@/pages/vales/ValePublic"));
 const ValesCanje = lazy(() => import("@/pages/vales/ValesCanje"));
 const ValesAfiche = lazy(() => import("@/pages/vales/ValesAfiche"));
+const ValesIngresar = lazy(() => import("@/pages/vales/ValesIngresar"));
+const ValesActivar = lazy(() => import("@/pages/vales/ValesActivar"));
+const ValesAjustes = lazy(() => import("@/pages/vales/ValesAjustes"));
 
 const vales = (node: ReactNode) => (
   <Suspense fallback={<div className="min-h-screen bg-[#f5f5f7]" />}>{node}</Suspense>
@@ -41,9 +44,12 @@ export default function App() {
         <Route path="/r/:slug/checkout" element={<Checkout />} />
         <Route path="/login" element={<Login />} />
 
-        {/* Módulo de vales (USIV): no usa el login de rifas, cada evento tiene sus propias llaves. */}
+        {/* Módulo de vales (USIV): tiene su propio ingreso (usuario y contraseña), aparte del login de rifas. */}
         <Route path="/vales" element={vales(<ValesHome />)} />
         <Route path="/vales/nuevo" element={vales(<ValesCreate />)} />
+        <Route path="/vales/ingresar" element={vales(<ValesIngresar />)} />
+        <Route path="/vales/activar" element={vales(<ValesActivar />)} />
+        <Route path="/vales/ajustes" element={vales(<ValesAjustes />)} />
         <Route path="/vales/e/:id" element={vales(<ValesAdmin />)} />
         <Route path="/vales/e/:id/meson" element={vales(<ValesMeson />)} />
         <Route path="/vales/e/:id/imprimir" element={vales(<ValesPrint />)} />

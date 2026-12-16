@@ -1,6 +1,5 @@
 import {
   Download,
-  KeyRound,
   Link2,
   Lock,
   MessageCircle,
@@ -17,7 +16,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { formatPrintCode } from "../../../server/vales/crypto.ts";
 import { valesApi, ValesError, type AdminOverview, type AdminParticipant } from "@/vales/api";
-import { adminLink, rememberEvent, saveKey, staffLink, takeKey, valeLink } from "@/vales/keys";
+import { canjeLink, rememberEvent, saveKey, staffLink, takeKey, valeLink } from "@/vales/keys";
+import { canjeMessage, loginPath } from "@/vales/session";
 import { QrCode } from "@/vales/QrCode";
 import {
   Button,
@@ -32,6 +32,8 @@ import {
   SectionLabel,
   Segmented,
   Spinner,
+  Stepper,
+  WhatsAppButton,
   cx,
   dateLabel,
   timeOf,
@@ -111,7 +113,6 @@ export default function ValesAdmin() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!adminKey) return;
     try {
       const d = await valesApi<AdminOverview>(`events/${id}`, { adminKey });
       setData(d);
@@ -156,14 +157,19 @@ export default function ValesAdmin() {
     });
   }, [data, query, filter]);
 
-  if (!adminKey || error?.status === 401) {
+  if (error?.status === 401) {
     return (
       <Screen>
         <NavBar />
         <EmptyState
           icon={<Lock className="mx-auto h-12 w-12 text-[#86868b]" />}
-          title="Necesitas el link del organizador"
-          body="Abre el link que recibiste al crear el evento. Por seguridad, el panel solo se abre con esa llave."
+          title="Ingresa para ver este evento"
+          body="El panel solo lo ven quien creó el evento y el administrador."
+          action={
+            <Link to={loginPath()} className="inline-flex h-11 items-center rounded-full bg-[#0071e3] px-6 text-[17px] font-medium text-white">
+              Ingresar
+            </Link>
+          }
         />
       </Screen>
     );
@@ -188,6 +194,9 @@ export default function ValesAdmin() {
   const { event, stats } = data;
   const closed = event.status === "closed";
   const revoked = data.participants.filter((p) => p.status === "revoked").length;
+  const shareLink = event.publicCode ? canjeLink(event.publicCode) : null;
+  const what = data.products.map((p) => `${p.emoji} ${p.name.toLowerCase()}`).join(" o ");
+  const shareText = shareLink ? canjeMessage(event.name, `tu ${what}`, shareLink) : "";
 
   async function rotateStaff() {
     if (!confirm("El link anterior del mesón dejará de funcionar. ¿Generar uno nuevo?")) return;
@@ -213,6 +222,7 @@ export default function ValesAdmin() {
   return (
     <Screen>
       <NavBar
+        back="/vales"
         right={
           <Link to={`/vales/e/${id}/meson`} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#0071e3] px-3.5 text-[14px] font-medium text-white">
             <ScanLine className="h-4 w-4" /> Mesón
@@ -261,6 +271,34 @@ export default function ValesAdmin() {
           <QuickAction icon={<UserPlus className="h-5 w-5" />} label="Agregar niños" onClick={() => setSheet("add")} />
           <QuickAction icon={<Download className="h-5 w-5" />} label="Exportar CSV" onClick={downloadCsv} />
         </div>
+
+        {shareLink && (
+          <Card className="mt-4 p-4">
+            <div className="text-[17px] font-semibold">Compartir con los papás</div>
+            <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
+              Manda el link al grupo del curso o a cada papá. Es el mismo del QR del afiche: cada uno elige a su hijo.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <WhatsAppButton size="sm" text={shareText} />
+              <CopyButton text={shareLink} label="Copiar link" />
+            </div>
+          </Card>
+        )}
+
+        <SectionLabel>Control</SectionLabel>
+        <Card>
+          <div className="flex items-center gap-3 px-4 py-3">
+            <div className="flex-1">
+              <div className="text-[17px]">Niños por teléfono</div>
+              <div className="text-[13px] leading-snug text-[#86868b]">Cuántos hermanos puede canjear un mismo celular.</div>
+            </div>
+            <Stepper
+              label="Niños por teléfono"
+              value={event.perDeviceLimit ?? 4}
+              onChange={(n) => act("settings", "settings", { perDeviceLimit: n })}
+            />
+          </div>
+        </Card>
 
         <SectionLabel>Niños</SectionLabel>
         <div className="mb-3 flex flex-col gap-3 md:flex-row">
@@ -413,21 +451,21 @@ export default function ValesAdmin() {
         }}
         title="¡Evento creado! 🎉"
       >
-        <Card className="mb-3 p-4">
-          <div className="flex items-center gap-2 text-[17px] font-semibold">
-            <KeyRound className="h-5 w-5 text-[#ff9f0a]" /> Guarda tu link de organizador
-          </div>
-          <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
-            Es la única llave del panel. Guárdalo en tus notas o mándatelo por correo; no lo compartas.
-          </p>
-          <div className="mt-3">
-            <CopyButton text={adminLink(id, adminKey)} label="Copiar mi link" />
-          </div>
-        </Card>
+        {shareLink && (
+          <Card className="mb-3 p-4">
+            <div className="text-[17px] font-semibold">Avísales a los papás</div>
+            <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
+              Abre WhatsApp con el mensaje y el link listos; tú eliges el grupo del curso o a cada papá.
+            </p>
+            <div className="mt-3">
+              <WhatsAppButton size="sm" text={shareText} />
+            </div>
+          </Card>
+        )}
         <Card className="p-4">
           <div className="text-[17px] font-semibold">Siguientes pasos</div>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[15px] leading-snug text-[#3a3a3c]">
-            <li>Imprime el afiche con el QR y ponlo en el mesón.</li>
+            <li>Imprime el afiche con el QR y ponlo en el mesón. El evento queda guardado en Mis eventos.</li>
             <li>Cada papá lo escanea, elige a su hijo y muestra la pantalla verde a quien entrega.</li>
             <li>Aquí ves en vivo cuántos quedan. Si alguien no tiene celular, el mesón lo entrega por nombre.</li>
           </ol>

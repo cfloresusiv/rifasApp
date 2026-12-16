@@ -1,8 +1,9 @@
 import { Printer, Scissors } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { formatPrintCode, printPayload } from "../../../server/vales/crypto.ts";
-import { valesApi, type AdminOverview } from "@/vales/api";
+import { valesApi, ValesError, type AdminOverview } from "@/vales/api";
+import { loginPath } from "@/vales/session";
 import { takeKey } from "@/vales/keys";
 import { QrCode } from "@/vales/QrCode";
 import { Button, EmptyState, NavBar, Screen, Segmented, Spinner, dateLabel } from "@/vales/ui";
@@ -11,13 +12,26 @@ export default function ValesPrint() {
   const { id = "" } = useParams();
   const [adminKey] = useState(() => takeKey("admin", id));
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [denied, setDenied] = useState(false);
   const [which, setWhich] = useState<"all" | "unbound">("all");
 
   useEffect(() => {
-    if (adminKey) valesApi<AdminOverview>(`events/${id}`, { adminKey }).then(setData).catch(() => setData(null));
+    valesApi<AdminOverview>(`events/${id}`, { adminKey })
+      .then(setData)
+      .catch((e) => setDenied(e instanceof ValesError && e.status === 401));
   }, [adminKey, id]);
 
-  if (!adminKey) return <Screen><NavBar /><EmptyState icon="🔒" title="Necesitas el link del organizador" /></Screen>;
+  if (denied)
+    return (
+      <Screen>
+        <NavBar />
+        <EmptyState
+          icon="🔒"
+          title="Ingresa para ver este evento"
+          action={<Link to={loginPath()} className="inline-flex h-11 items-center rounded-full bg-[#0071e3] px-6 text-[17px] font-medium text-white">Ingresar</Link>}
+        />
+      </Screen>
+    );
   if (!data) return <Screen><NavBar back={`/vales/e/${id}`} /><Spinner /></Screen>;
 
   const people = data.participants.filter((p) => p.status === "active" && (which === "all" || !p.deviceBound));

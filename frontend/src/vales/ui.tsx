@@ -268,3 +268,39 @@ export const dateLabel = (d: string | null | undefined) => {
   const date = new Date(`${d}T12:00:00`);
   return Number.isNaN(date.getTime()) ? d : date.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
 };
+
+/** Abre WhatsApp con el mensaje listo; la persona elige el chat o el grupo. */
+export function WhatsAppButton({ text, label = "Compartir por WhatsApp", size = "md", className }: { text: string; label?: string; size?: "sm" | "md" | "lg"; className?: string }) {
+  const sizes = { sm: "h-8 px-3.5 text-[14px]", md: "h-11 px-5 text-[17px]", lg: "h-[52px] px-6 text-[17px]" };
+  return (
+    <a
+      href={`https://wa.me/?text=${encodeURIComponent(text)}`}
+      target="_blank"
+      rel="noreferrer"
+      className={cx(
+        "inline-flex select-none items-center justify-center gap-2 rounded-full bg-[#25d366] font-medium text-white transition hover:bg-[#22c35e] active:scale-[0.98]",
+        sizes[size],
+        className,
+      )}
+    >
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true">
+        <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.2-.2-.2-.5-.4Z" />
+      </svg>
+      {label}
+    </a>
+  );
+}
+
+export function Stepper({ value, min = 1, max = 10, onChange, label }: { value: number; min?: number; max?: number; onChange: (n: number) => void; label: string }) {
+  return (
+    <div className="flex items-center rounded-full bg-[#767680]/[0.12]" role="group" aria-label={label}>
+      <button type="button" aria-label="Menos" className="px-3 py-2 text-[20px] leading-none disabled:opacity-30" disabled={value <= min} onClick={() => onChange(value - 1)}>
+        −
+      </button>
+      <span className="w-6 text-center text-[17px] font-semibold tabular-nums">{value}</span>
+      <button type="button" aria-label="Más" className="px-3 py-2 text-[20px] leading-none disabled:opacity-30" disabled={value >= max} onClick={() => onChange(value + 1)}>
+        +
+      </button>
+    </div>
+  );
+}

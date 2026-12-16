@@ -1,9 +1,12 @@
 import { Minus, Plus, X } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import { valesApi, ValesError } from "@/vales/api";
 import { rememberEvent, saveKey } from "@/vales/keys";
-import { Button, Card, Divider, Field, inputClass, LargeTitle, NavBar, Screen, SectionLabel, cx } from "@/vales/ui";
+import { loginPath, useSession } from "@/vales/session";
+import { Button, Card, Divider, Field, inputClass, LargeTitle, NavBar, Screen, SectionLabel, Spinner, Stepper, cx } from "@/vales/ui";
+
+type CatalogItem = { id: string; name: string; emoji: string };
 
 type ProductDraft = { name: string; emoji: string; qty: number };
 
@@ -32,7 +35,26 @@ function parseList(text: string) {
 }
 
 export default function ValesCreate() {
+  const { user, loading } = useSession();
+  if (loading) return <Screen><NavBar back="/vales" /><Spinner /></Screen>;
+  if (!user) return <Navigate to={loginPath()} replace />;
+  return <CreateForm />;
+}
+
+function CreateForm() {
   const navigate = useNavigate();
+  const [presets, setPresets] = useState<ProductDraft[]>(PRESETS);
+  const [types, setTypes] = useState<CatalogItem[]>([]);
+  const [eventType, setEventType] = useState<string | null>(null);
+  const [perDevice, setPerDevice] = useState(4);
+  useEffect(() => {
+    valesApi<{ products: CatalogItem[]; types: CatalogItem[] }>("admin/catalog")
+      .then((c) => {
+        if (c.products.length) setPresets(c.products.map((p) => ({ name: p.name, emoji: p.emoji, qty: 1 })));
+        setTypes(c.types);
+      })
+      .catch(() => undefined);
+  }, []);
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [orgName, setOrgName] = useState("");
@@ -61,7 +83,15 @@ export default function ValesCreate() {
     setError(null);
     try {
       const res = await valesApi<{ event: { id: string; name: string }; adminKey: string; staffKey: string }>("events", {
-        body: { name, orgName, eventDate, products: products.filter((p) => p.name.trim()), participants: people },
+        body: {
+          name,
+          orgName,
+          eventDate,
+          eventType,
+          perDeviceLimit: perDevice,
+          products: products.filter((p) => p.name.trim()),
+          participants: people,
+        },
       });
       saveKey("admin", res.event.id, res.adminKey);
       saveKey("staff", res.event.id, res.staffKey);
@@ -88,6 +118,28 @@ export default function ValesCreate() {
         {step === 0 && (
           <>
             <LargeTitle eyebrow="Paso 1 de 4" title={titles[0]} subtitle="Así lo verán las familias en el vale." />
+            {types.length > 0 && (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {types.map((t) => {
+                  const on = eventType === t.name;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => {
+                        setEventType(on ? null : t.name);
+                        if (!on && !name.trim()) setName(t.name);
+                      }}
+                      className={cx(
+                        "rounded-full px-4 py-2 text-[15px] font-medium transition active:scale-95",
+                        on ? "bg-[#1d1d1f] text-white" : "bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.06)]",
+                      )}
+                    >
+                      {t.emoji} {t.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <Card>
               <Field label="Nombre del evento">
                 <input autoFocus className={inputClass} placeholder="Fiesta de Navidad 2°B" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
@@ -108,7 +160,7 @@ export default function ValesCreate() {
           <>
             <LargeTitle eyebrow="Paso 2 de 4" title={titles[1]} subtitle="Elige qué se canjea y cuántos le tocan a cada niño." />
             <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => {
+              {presets.map((p) => {
                 const on = products.some((x) => x.name === p.name);
                 return (
                   <button
@@ -168,6 +220,16 @@ export default function ValesCreate() {
                 </>
               )}
             </Card>
+            <SectionLabel>Control</SectionLabel>
+            <Card>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <div className="flex-1">
+                  <div className="text-[17px]">Niños por teléfono</div>
+                  <div className="text-[13px] leading-snug text-[#86868b]">Para hermanos. Evita que alguien canjee por todo el curso.</div>
+                </div>
+                <Stepper label="Niños por teléfono" value={perDevice} onChange={setPerDevice} />
+              </div>
+            </Card>
           </>
         )}
 
@@ -212,11 +274,15 @@ export default function ValesCreate() {
                   <span>Niños</span>
                   <span className="text-[#6e6e73]">{people.length}</span>
                 </div>
+                <div className="flex items-center justify-between px-5 py-3 text-[17px]">
+                  <span>Niños por teléfono</span>
+                  <span className="text-[#6e6e73]">hasta {perDevice}</span>
+                </div>
               </div>
             </Card>
             <p className="mt-4 px-2 text-[15px] leading-snug text-[#6e6e73]">
-              Al crear el evento recibes dos links: uno para ti (panel) y otro para quienes entregan en el mesón. Puedes
-              agregar niños después.
+              Al crear el evento queda en Mis eventos. Desde ahí imprimes el afiche con el QR y compartes el link con los
+              papás por WhatsApp. Puedes agregar niños después.
             </p>
             {error && <div className="mt-4 rounded-2xl bg-[#ff3b30]/10 px-4 py-3 text-[15px] text-[#d70015]">{error}</div>}
           </>
