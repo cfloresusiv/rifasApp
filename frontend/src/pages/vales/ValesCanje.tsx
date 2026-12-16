@@ -352,7 +352,7 @@ function ResultScreen({ r, offset, onClose, eventName }: { r: Shown; offset: num
           <p className="mt-8 max-w-xs text-[17px] font-medium leading-snug">Muéstrale esta pantalla a quien entrega.</p>
         </div>
         <div className="relative px-6 pb-[max(env(safe-area-inset-bottom),16px)]">
-          <Button size="lg" className="w-full bg-white/95 text-[#1f7a35] hover:bg-white" onClick={onClose}>
+          <Button size="lg" variant="onColor" className="w-full text-[#1f7a35]" onClick={onClose}>
             Listo
           </Button>
           <UsivFooter dark className="pb-0 pt-3" />
@@ -392,7 +392,7 @@ function ResultScreen({ r, offset, onClose, eventName }: { r: Shown; offset: num
         <p className="mt-3 max-w-sm text-[19px] leading-snug text-white/90">{body}</p>
       </div>
       <div className="px-6 pb-[max(env(safe-area-inset-bottom),16px)]">
-        <Button size="lg" className="w-full bg-white/95 text-[#1d1d1f] hover:bg-white" onClick={onClose}>
+        <Button size="lg" variant="onColor" className="w-full text-[#1d1d1f]" onClick={onClose}>
           Volver
         </Button>
         <UsivFooter dark className="pb-0 pt-3" />

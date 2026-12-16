@@ -76,7 +76,7 @@ export function SectionLabel({ children }: { children: ReactNode }) {
   return <div className="mb-2 ml-4 mt-7 text-[13px] uppercase tracking-wide text-[#6e6e73]">{children}</div>;
 }
 
-type Variant = "primary" | "secondary" | "plain" | "danger" | "success";
+type Variant = "primary" | "secondary" | "plain" | "danger" | "success" | "onColor";
 
 export function Button({
   variant = "primary",
@@ -92,6 +92,7 @@ export function Button({
     plain: "bg-transparent text-[#0071e3] hover:bg-[#0071e3]/5",
     danger: "bg-[#ff3b30]/10 text-[#d70015] hover:bg-[#ff3b30]/15",
     success: "bg-[#34c759] text-white",
+    onColor: "bg-white/95 hover:bg-white",
   };
   const sizes = { sm: "h-8 px-3.5 text-[14px]", md: "h-11 px-5 text-[17px]", lg: "h-[52px] px-6 text-[17px]" };
   return (
