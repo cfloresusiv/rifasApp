@@ -7,5 +7,5 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "rifasapp-vales"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "db3ddd83-3c62-4004-91e3-83c5a109ba05"
 migrations_dir = "migrations"
