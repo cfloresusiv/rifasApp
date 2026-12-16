@@ -39,6 +39,7 @@ export const LIMITS = {
   qtyPerPerson: 10,
   nameLength: 80,
   undoStaffMs: 2 * 60_000,
+  childrenPerDevice: 1,
 };
 
 // ---- Filas ----
@@ -51,6 +52,7 @@ interface EventRow {
   staff_key_hash: string;
   status: string;
   created_at: string;
+  public_code: string | null;
 }
 interface ProductRow {
   id: string;
@@ -82,6 +84,7 @@ interface RedemptionRow {
   station: string | null;
   created_at: string;
   undone_at: string | null;
+  device_id?: string | null;
 }
 
 class HttpError extends Error {
@@ -271,8 +274,8 @@ async function createEvent(request: Request, env: Env, now: Date) {
 
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO vale_events (id, name, org_name, event_date, admin_key_hash, staff_key_hash, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
+      `INSERT INTO vale_events (id, name, org_name, event_date, admin_key_hash, staff_key_hash, status, created_at, public_code)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
     ).bind(
       id,
       name,
@@ -281,6 +284,7 @@ async function createEvent(request: Request, env: Env, now: Date) {
       await sha256Hex(adminKey),
       await sha256Hex(staffKey),
       iso,
+      newId(12),
     ),
     ...products.map((p: { name: string; emoji: string; qty: number; position: number }) =>
       env.DB.prepare(
@@ -291,6 +295,15 @@ async function createEvent(request: Request, env: Env, now: Date) {
   await insertParticipants(env, id, participants, iso);
 
   return json({ event: { id, name }, adminKey, staffKey }, 201);
+}
+
+async function ensurePublicCode(env: Env, event: EventRow): Promise<string> {
+  if (event.public_code) return event.public_code;
+  const code = newId(12);
+  await env.DB.prepare("UPDATE vale_events SET public_code = ? WHERE id = ? AND public_code IS NULL").bind(code, event.id).run();
+  const row = await env.DB.prepare("SELECT public_code FROM vale_events WHERE id = ?").bind(event.id).first<{ public_code: string }>();
+  event.public_code = row?.public_code ?? code;
+  return event.public_code;
 }
 
 async function adminOverview(env: Env, event: EventRow) {
@@ -319,8 +332,9 @@ async function adminOverview(env: Env, event: EventRow) {
   const names = new Map(participants.map((p) => [p.id, p.name]));
   const productById = new Map(products.map((p) => [p.id, p]));
 
+  const publicCode = await ensurePublicCode(env, event);
   return json({
-    event: publicEvent(event),
+    event: { ...publicEvent(event), publicCode },
     products: products.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, qty: p.qty_per_person })),
     stats: await eventStats(env, event.id, products),
     participants: participants.map((p) => ({
@@ -593,6 +607,117 @@ async function publicVale(request: Request, env: Env, token: string, now: Date) 
 }
 
 // ---- Router ----
+// ---- QR único del evento (autoservicio de las familias) ----
+
+const cleanDevice = (request: Request): string | null => {
+  const d = request.headers.get("X-Device") ?? "";
+  return /^[0-9A-Za-z]{16,64}$/.test(d) ? d : null;
+};
+
+async function loadEventByCode(env: Env, code: string): Promise<EventRow> {
+  const event = await env.DB.prepare("SELECT * FROM vale_events WHERE public_code = ?").bind(code).first<EventRow>();
+  if (!event) throw new HttpError(404, "Este QR no corresponde a ningún evento.");
+  return event;
+}
+
+/** Niños que este teléfono ya canjeó en el evento. */
+async function deviceClaims(env: Env, eventId: string, device: string | null) {
+  if (!device) return [] as { participant_id: string; product_id: string; created_at: string }[];
+  const r = await env.DB.prepare(
+    `SELECT participant_id, product_id, created_at FROM vale_redemptions
+      WHERE event_id = ? AND device_id = ? AND undone_at IS NULL ORDER BY created_at`,
+  )
+    .bind(eventId, device)
+    .all<{ participant_id: string; product_id: string; created_at: string }>();
+  return r.results ?? [];
+}
+
+async function selfServiceInfo(request: Request, env: Env, code: string, now: Date) {
+  const event = await loadEventByCode(env, code);
+  const products = await loadProducts(env, event.id);
+  const participants =
+    (
+      await env.DB.prepare(
+        "SELECT id, name, group_name FROM vale_participants WHERE event_id = ? AND status = 'active' ORDER BY name COLLATE NOCASE",
+      )
+        .bind(event.id)
+        .all<{ id: string; name: string; group_name: string | null }>()
+    ).results ?? [];
+  const counts =
+    (
+      await env.DB.prepare(
+        `SELECT participant_id, product_id, COUNT(*) AS n, MAX(created_at) AS last_at FROM vale_redemptions
+          WHERE event_id = ? AND undone_at IS NULL GROUP BY participant_id, product_id`,
+      )
+        .bind(event.id)
+        .all<{ participant_id: string; product_id: string; n: number; last_at: string }>()
+    ).results ?? [];
+  const used = new Map(counts.map((c) => [`${c.participant_id}:${c.product_id}`, { n: Number(c.n), lastAt: c.last_at }]));
+  const mine = await deviceClaims(env, event.id, cleanDevice(request));
+  return json({
+    event: { id: event.id, name: event.name, orgName: event.org_name, eventDate: event.event_date, status: event.status },
+    products: products.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, qty: p.qty_per_person })),
+    participants: participants.map((p) => ({
+      id: p.id,
+      name: p.name,
+      group: p.group_name,
+      used: Object.fromEntries(products.map((pr) => [pr.id, used.get(`${p.id}:${pr.id}`)?.n ?? 0])),
+    })),
+    mine: mine.map((m) => ({ participantId: m.participant_id, productId: m.product_id, at: m.created_at })),
+    stats: await eventStats(env, event.id, products),
+    serverTime: now.toISOString(),
+  });
+}
+
+async function selfServiceClaim(request: Request, env: Env, code: string, now: Date) {
+  const event = await loadEventByCode(env, code);
+  const device = cleanDevice(request);
+  if (!device) throw new HttpError(400, "No pude identificar este teléfono. Recarga la página.");
+  const body = await readJson(request);
+  const products = await loadProducts(env, event.id);
+  const product = products.find((p) => p.id === body.productId);
+  const reply = (result: string, extra: Record<string, unknown> = {}) =>
+    json({ result, serverTime: now.toISOString(), ...extra });
+  if (!product) return reply("unknown_product");
+  if (event.status !== "active") return reply("closed");
+
+  const participant = await env.DB.prepare("SELECT * FROM vale_participants WHERE id = ? AND event_id = ?")
+    .bind(body.participantId, event.id)
+    .first<ParticipantRow>();
+  if (!participant) return reply("invalid");
+  const who = { id: participant.id, name: participant.name, group: participant.group_name };
+  const productInfo = { id: product.id, name: product.name, emoji: product.emoji };
+  if (participant.status !== "active") return reply("revoked", { participant: who, product: productInfo });
+
+  // Un teléfono canjea por un solo niño: así nadie retira lo de otros desde su celular.
+  const mine = await deviceClaims(env, event.id, device);
+  const other = mine.find((m) => m.participant_id !== participant.id);
+  if (other && mine.length >= LIMITS.childrenPerDevice) {
+    const otherName = await env.DB.prepare("SELECT name FROM vale_participants WHERE id = ?")
+      .bind(other.participant_id)
+      .first<{ name: string }>();
+    return reply("device_limit", { participant: who, product: productInfo, claimedFor: otherName?.name ?? null });
+  }
+
+  const redemptionId = newId(14);
+  const iso = now.toISOString();
+  const inserted = await env.DB.prepare(
+    `INSERT INTO vale_redemptions (id, event_id, participant_id, product_id, method, station, created_at, device_id)
+     SELECT ?, ?, ?, ?, 'self', NULL, ?, ?
+      WHERE (SELECT COUNT(*) FROM vale_redemptions
+              WHERE participant_id = ? AND product_id = ? AND undone_at IS NULL) < ?`,
+  )
+    .bind(redemptionId, event.id, participant.id, product.id, iso, device, participant.id, product.id, product.qty_per_person)
+    .run();
+  const usedRows = (await activeRedemptionsFor(env, participant.id)).filter((r) => r.product_id === product.id);
+  const remaining = Math.max(0, product.qty_per_person - usedRows.length);
+  if (!inserted.meta?.changes) {
+    const last = usedRows[usedRows.length - 1];
+    return reply("already", { participant: who, product: productInfo, lastAt: last?.created_at ?? null, qty: product.qty_per_person });
+  }
+  return reply("ok", { participant: who, product: productInfo, redemptionId, at: iso, remaining, qty: product.qty_per_person });
+}
+
 export async function handle(request: Request, env: Env, path: string[], now: Date = new Date()): Promise<Response> {
   try {
     const method = request.method.toUpperCase();
@@ -600,6 +725,8 @@ export async function handle(request: Request, env: Env, path: string[], now: Da
 
     if (a === "events" && !b && method === "POST") return await createEvent(request, env, now);
     if (a === "v" && b && !c && method === "GET") return await publicVale(request, env, b, now);
+    if (a === "c" && b && !c && method === "GET") return await selfServiceInfo(request, env, b, now);
+    if (a === "c" && b && c === "claim" && method === "POST") return await selfServiceClaim(request, env, b, now);
 
     if (a === "events" && b) {
       const event = await loadEvent(env, b);

@@ -58,3 +58,5 @@ export function savedEvents(): SavedEvent[] {
 export const adminLink = (eventId: string, key: string) => `${window.location.origin}/vales/e/${eventId}#k=${key}`;
 export const staffLink = (eventId: string, key: string) => `${window.location.origin}/vales/e/${eventId}/meson#k=${key}`;
 export const valeLink = (token: string) => `${window.location.origin}/v/${token}`;
+export const canjeLink = (code: string) => `${window.location.origin}/c/${code}`;
+export const posterPath = (eventId: string) => `/vales/e/${eventId}/afiche`;

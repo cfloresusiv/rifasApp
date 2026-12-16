@@ -19,6 +19,8 @@ const ValesAdmin = lazy(() => import("@/pages/vales/ValesAdmin"));
 const ValesMeson = lazy(() => import("@/pages/vales/ValesMeson"));
 const ValesPrint = lazy(() => import("@/pages/vales/ValesPrint"));
 const ValePublic = lazy(() => import("@/pages/vales/ValePublic"));
+const ValesCanje = lazy(() => import("@/pages/vales/ValesCanje"));
+const ValesAfiche = lazy(() => import("@/pages/vales/ValesAfiche"));
 
 const vales = (node: ReactNode) => (
   <Suspense fallback={<div className="min-h-screen bg-[#f5f5f7]" />}>{node}</Suspense>
@@ -45,7 +47,9 @@ export default function App() {
         <Route path="/vales/e/:id" element={vales(<ValesAdmin />)} />
         <Route path="/vales/e/:id/meson" element={vales(<ValesMeson />)} />
         <Route path="/vales/e/:id/imprimir" element={vales(<ValesPrint />)} />
+        <Route path="/vales/e/:id/afiche" element={vales(<ValesAfiche />)} />
         <Route path="/v/:token" element={vales(<ValePublic />)} />
+        <Route path="/c/:code" element={vales(<ValesCanje />)} />
 
         <Route element={<RequireAuth />}>
           <Route path="/raffles/new" element={<RaffleForm />} />

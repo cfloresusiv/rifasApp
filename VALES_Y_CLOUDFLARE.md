@@ -9,13 +9,29 @@ backend Laravel de las rifas: corre entero en Cloudflare Pages (pantallas + func
 | Pantalla | Ruta | Quién |
 |---|---|---|
 | Inicio y mis eventos | `/vales` | organizador |
+| **Canje con el QR del evento** | `/c/:codigo` | familia (escanea el afiche) |
+| Afiche con QR para el mesón | `/vales/e/:id/afiche` | organizador |
 | Crear evento (4 pasos) | `/vales/nuevo` | organizador |
 | Panel en vivo | `/vales/e/:id#k=LLAVE_ADMIN` | organizador |
 | Imprimir vales (8 por hoja) | `/vales/e/:id/imprimir` | organizador |
 | Mesón: escanear / código / nombre | `/vales/e/:id/meson#k=LLAVE_MESON` | quien entrega |
 | Vale del niño | `/v/:token` | familia |
 
+## Cómo se usa en la fiesta
+
+1. El organizador crea el evento (qué se entrega, cuántos por niño, lista del curso) e imprime el afiche.
+2. Cada papá escanea el QR del afiche con la cámara, toca el nombre de su hijo y confirma (2 toques).
+3. Aparece una pantalla verde animada con el nombre, el producto y un reloj con segundos: se la muestra a quien
+   entrega. Si el nombre ya se usó, sale roja.
+4. El panel muestra en vivo cuántos quedan. Quien no tenga celular se atiende en el mesón por nombre.
+
+Los vales individuales por niño (link y vale impreso) siguen disponibles como opción secundaria.
+
 ## Controles para que nadie se pase de listo
+
+- **QR del evento**: cada nombre se canjea las veces configuradas y nada más; cada teléfono canjea por un solo niño;
+  la pantalla verde tiene fondo en movimiento y reloj con segundos, y a los 3 minutos deja de ser verde, así que una
+  captura no sirve.
 
 - **Un solo uso por producto**: el canje es una sola sentencia atómica en D1; dos mesones escaneando a la vez no
   pueden entregar dos veces (hay prueba para eso).

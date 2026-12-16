@@ -5,7 +5,7 @@ import { digitalPayload, QR_WINDOW_MS } from "../../../server/vales/crypto.ts";
 import { valesApi, ValesError, type PublicVale } from "@/vales/api";
 import { deviceId } from "@/vales/keys";
 import { QrCode } from "@/vales/QrCode";
-import { EmptyState, Spinner, cx, dateLabel, timeOf } from "@/vales/ui";
+import { EmptyState, Spinner, UsivFooter, cx, dateLabel, timeOf } from "@/vales/ui";
 
 export default function ValePublic() {
   const { token = "" } = useParams();
@@ -180,7 +180,8 @@ export default function ValePublic() {
             <Sun className="h-4 w-4" /> Sube el brillo para escanear más rápido
           </div>
         )}
-        <p className="mt-6 text-center text-[12px] text-[#aeaeb2]">Vale personal e intransferible · USIV</p>
+        <p className="mt-6 text-center text-[12px] text-[#aeaeb2]">Vale personal e intransferible</p>
+        <UsivFooter />
       </div>
 
       {celebrate && (

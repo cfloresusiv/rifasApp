@@ -8,9 +8,32 @@ export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
 }
 
-export function Screen({ children, className }: { children: ReactNode; className?: string }) {
+export function Screen({ children, className, footer = true }: { children: ReactNode; className?: string; footer?: boolean }) {
   return (
-    <div className={cx("vales min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased", className)}>{children}</div>
+    <div className={cx("vales flex min-h-screen flex-col bg-[#f5f5f7] text-[#1d1d1f] antialiased", className)}>
+      <div className="flex-1">{children}</div>
+      {footer && <UsivFooter />}
+    </div>
+  );
+}
+
+/** Firma de USIV, sobria, al pie de todas las pantallas del módulo. */
+export function UsivFooter({ dark = false, className }: { dark?: boolean; className?: string }) {
+  return (
+    <footer className={cx("py-6 text-center print:hidden", className)}>
+      <a
+        href="https://usiv.cl"
+        target="_blank"
+        rel="noopener"
+        className={cx(
+          "inline-flex items-center gap-1.5 text-[12px] transition",
+          dark ? "text-white/55 hover:text-white/80" : "text-[#86868b] hover:text-[#1d1d1f]",
+        )}
+      >
+        Desarrollado por
+        <span className={cx("font-semibold tracking-[0.18em]", dark ? "text-white/80" : "text-[#1d1d1f]")}>USIV</span>
+      </a>
+    </footer>
   );
 }
 

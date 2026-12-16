@@ -5,19 +5,19 @@ import { Card, Divider, NavBar, Screen } from "@/vales/ui";
 
 const steps = [
   {
-    icon: <Smartphone className="h-5 w-5" />,
-    title: "Un vale por niño",
-    body: "Cada familia recibe un link con el vale de su hijo, o se imprime para quien no tenga celular.",
+    icon: <ScanLine className="h-5 w-5" />,
+    title: "Un QR en el mesón",
+    body: "Imprimes un afiche. Cada papá lo escanea con la cámara, sin descargar nada ni registrarse.",
   },
   {
-    icon: <ScanLine className="h-5 w-5" />,
-    title: "Se canjea en el mesón",
-    body: "Quien entrega escanea el QR con su teléfono. Verde: entrega. Rojo: ya se usó.",
+    icon: <Smartphone className="h-5 w-5" />,
+    title: "Elige a su hijo",
+    body: "Toca el nombre y confirma. Se descuenta al instante y aparece una pantalla verde animada.",
   },
   {
     icon: <ShieldCheck className="h-5 w-5" />,
     title: "Sin trampas",
-    body: "Un solo uso, el QR cambia cada 15 segundos y el vale queda amarrado al teléfono de la familia.",
+    body: "Cada nombre se canjea una vez, cada teléfono canjea por un solo niño y una captura no sirve.",
   },
 ];
 
@@ -80,7 +80,6 @@ export default function ValesHome() {
           ))}
         </div>
 
-        <p className="mt-10 text-center text-[12px] text-[#86868b]">Un desarrollo de USIV</p>
       </main>
     </Screen>
   );

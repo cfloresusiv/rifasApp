@@ -54,3 +54,44 @@
   .vales-print-sheet { display: grid; grid-template-columns: 1fr 1fr; }
   .vales-print-card { break-inside: avoid; height: 64mm; }
 }
+
+/* Pantalla verde del canje: fondo en movimiento y emoji que rebota, para que una captura se note. */
+@keyframes vales-ok-bg {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.vales-ok {
+  background: linear-gradient(120deg, #1fb954, #34c759, #30d158, #00a86b, #34c759);
+  background-size: 300% 300%;
+  animation: vales-ok-bg 5s ease infinite;
+}
+@keyframes vales-orb {
+  0% { transform: translate(-30%, -20%) scale(1); }
+  50% { transform: translate(40%, 30%) scale(1.3); }
+  100% { transform: translate(-30%, -20%) scale(1); }
+}
+.vales-ok-orb {
+  position: absolute;
+  top: 10%;
+  left: 10%;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.28), transparent 60%);
+  animation: vales-orb 7s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes vales-bounce {
+  0%, 100% { transform: translateY(0) rotate(-6deg) scale(1); }
+  50% { transform: translateY(-14px) rotate(6deg) scale(1.06); }
+}
+.vales-bounce { animation: vales-bounce 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vales-ok, .vales-ok-orb, .vales-bounce { animation-duration: 12s; }
+}
+
+@media print {
+  .vales-poster { width: 100%; min-height: 0; box-shadow: none !important; border-radius: 0 !important; }
+}

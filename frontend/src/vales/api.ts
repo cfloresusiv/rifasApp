@@ -62,6 +62,7 @@ export type EventInfo = {
   eventDate: string | null;
   status: "active" | "closed";
   createdAt: string;
+  publicCode?: string;
 };
 
 export type Stats = {
@@ -86,7 +87,7 @@ export type Activity = {
   participant: string;
   product: string;
   emoji: string;
-  method: "qr" | "print" | "manual";
+  method: "qr" | "print" | "manual" | "self";
   station: string | null;
   at: string;
 };
@@ -123,4 +124,26 @@ export type PublicVale = {
   participantId?: string;
   qrKey?: string;
   products?: ProductStatus[];
+};
+
+export type SelfInfo = {
+  event: { id: string; name: string; orgName: string | null; eventDate: string | null; status: "active" | "closed" };
+  products: Product[];
+  participants: { id: string; name: string; group: string | null; used: Record<string, number> }[];
+  mine: { participantId: string; productId: string; at: string }[];
+  stats: Stats;
+  serverTime: string;
+};
+
+export type ClaimResponse = {
+  result: "ok" | "already" | "device_limit" | "closed" | "revoked" | "invalid" | "unknown_product";
+  participant?: { id: string; name: string; group: string | null };
+  product?: { id: string; name: string; emoji: string };
+  redemptionId?: string;
+  at?: string;
+  remaining?: number;
+  qty?: number;
+  lastAt?: string | null;
+  claimedFor?: string | null;
+  serverTime: string;
 };

@@ -1,12 +1,13 @@
 // D1 de prueba sobre node:sqlite, con la misma interfaz mínima que usa la API.
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type { D1Like, D1Result, D1Statement } from "../server/vales/api.ts";
 
 export function createTestDb(): D1Like {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON;");
-  db.exec(readFileSync(new URL("../migrations/0001_vales.sql", import.meta.url), "utf8"));
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
 
   const stmt = (sql: string, values: unknown[] = []): D1Statement => ({
     bind: (...v: unknown[]) => stmt(sql, v),

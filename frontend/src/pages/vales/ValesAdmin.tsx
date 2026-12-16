@@ -11,6 +11,7 @@ import {
   Smartphone,
   UserPlus,
   X,
+  QrCode as QrCodeIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -253,7 +254,8 @@ export default function ValesAdmin() {
           </div>
         </Card>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+          <QuickAction icon={<QrCodeIcon className="h-5 w-5" />} label="Afiche con QR" to={`/vales/e/${id}/afiche`} />
           <QuickAction icon={<ScanLine className="h-5 w-5" />} label="Link del mesón" onClick={() => setSheet("meson")} />
           <QuickAction icon={<Printer className="h-5 w-5" />} label="Imprimir vales" to={`/vales/e/${id}/imprimir`} />
           <QuickAction icon={<UserPlus className="h-5 w-5" />} label="Agregar niños" onClick={() => setSheet("add")} />
@@ -327,7 +329,7 @@ export default function ValesAdmin() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[15px]">{a.participant}</div>
                       <div className="text-[12px] text-[#86868b]">
-                        {a.station ?? "Mesón"} · {a.method === "qr" ? "QR del celular" : a.method === "print" ? "Vale impreso" : "Entrega manual"}
+                        {a.method === "self" ? "Celular de la familia" : (a.station ?? "Mesón")} · {a.method === "self" ? "QR del evento" : a.method === "qr" ? "QR del celular" : a.method === "print" ? "Vale impreso" : "Entrega manual"}
                       </div>
                     </div>
                     <div className="text-[13px] tabular-nums text-[#86868b]">{timeOf(a.at)}</div>
@@ -425,9 +427,9 @@ export default function ValesAdmin() {
         <Card className="p-4">
           <div className="text-[17px] font-semibold">Siguientes pasos</div>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[15px] leading-snug text-[#3a3a3c]">
-            <li>Envía a cada familia su vale (toca un nombre → WhatsApp), o imprímelos.</li>
-            <li>Comparte el link del mesón con quienes entregan.</li>
-            <li>En la fiesta, el mesón escanea y el panel muestra cuántos quedan.</li>
+            <li>Imprime el afiche con el QR y ponlo en el mesón.</li>
+            <li>Cada papá lo escanea, elige a su hijo y muestra la pantalla verde a quien entrega.</li>
+            <li>Aquí ves en vivo cuántos quedan. Si alguien no tiene celular, el mesón lo entrega por nombre.</li>
           </ol>
         </Card>
       </Sheet>
