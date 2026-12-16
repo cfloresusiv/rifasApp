@@ -42,26 +42,24 @@ npm test           # pruebas de la API de vales (Node 22, sin dependencias extra
 npm run pages:dev  # compila, migra la D1 local y sirve todo en http://localhost:8788
 ```
 
-## Despliegue en Cloudflare Pages (conectado a Git)
+## Despliegue automático (GitHub Actions → Cloudflare Pages)
 
-El proyecto de Pages se crea una vez en el panel: Workers y Pages → Crear → Pages → Conectar a Git.
+El flujo `.github/workflows/deploy-cloudflare.yml` corre al subir a `master` o a mano (Actions → «Desplegar en
+Cloudflare» → Run workflow). Revisa tipos, lint y pruebas, compila, crea la base D1 y el proyecto de Pages si no
+existen, aplica migraciones y publica.
 
-| Campo | Valor |
-|---|---|
-| Repositorio | `cfloresusiv/rifasApp` |
-| Nombre del proyecto | `rifasapp` |
-| Rama de producción | `master` |
-| Framework | Ninguno |
-| Comando de compilación | `npm run build` |
-| Directorio de salida | `dist` |
-| Directorio raíz | `frontend` |
-| Variable de entorno | `NODE_VERSION` = `22` |
+Solo necesita dos secretos en GitHub (Settings → Secrets and variables → Actions → New repository secret):
 
-La base D1 (`rifasapp-vales`) y su enlace `DB` vienen de `frontend/wrangler.toml`, así que no se configuran en el panel.
-Cada push a `master` publica; cada rama tiene su vista previa.
+1. `CLOUDFLARE_ACCOUNT_ID`: en el panel de Cloudflare, Workers & Pages → el id aparece a la derecha
+   («Account ID»).
+2. `CLOUDFLARE_API_TOKEN`: Mi perfil → API Tokens → Create Token → «Create Custom Token» con estos permisos de
+   **cuenta**:
+   - Cloudflare Pages: Edit
+   - D1: Edit
+   - Account Settings: Read
 
-Si se agrega una migración nueva en `frontend/migrations/`, hay que aplicarla una vez:
-`npx wrangler d1 migrations apply rifasapp-vales --remote`.
+La primera vez queda en `https://rifasapp.pages.dev` (o con un sufijo si el nombre está tomado). Para un dominio
+propio, en Pages → rifasapp → Custom domains (ej. `vales.usiv.cl`).
 
 > Las rifas (backend Laravel) no corren en Cloudflare. El sitio publicado sirve las pantallas de rifas, pero esas
 > necesitan `VITE_API_BASE_URL` apuntando a donde corra el Laravel. El módulo de vales funciona solo.
