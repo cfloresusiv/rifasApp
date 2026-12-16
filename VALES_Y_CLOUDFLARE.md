@@ -29,7 +29,7 @@ Los vales individuales por niño (link y vale impreso) siguen disponibles como o
 
 ## Controles para que nadie se pase de listo
 
-- **QR del evento**: cada nombre se canjea las veces configuradas y nada más; cada teléfono canjea por un solo niño;
+- **QR del evento**: cada nombre se canjea las veces configuradas y nada más; un teléfono puede canjear por varios hijos (hasta 4 niños distintos, para que nadie retire lo de todo el curso);
   la pantalla verde tiene fondo en movimiento y reloj con segundos, y a los 3 minutos deja de ser verde, así que una
   captura no sirve.
 

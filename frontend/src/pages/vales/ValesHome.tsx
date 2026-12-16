@@ -17,7 +17,7 @@ const steps = [
   {
     icon: <ShieldCheck className="h-5 w-5" />,
     title: "Sin trampas",
-    body: "Cada nombre se canjea una vez, cada teléfono canjea por un solo niño y una captura no sirve.",
+    body: "Cada nombre se canjea una vez, un papá puede canjear por cada uno de sus hijos desde su teléfono y una captura no sirve.",
   },
 ];
 

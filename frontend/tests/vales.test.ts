@@ -247,10 +247,10 @@ test("QR único del evento: el papá elige a su hijo y canjea una sola vez", asy
   assert.equal(again.data.result, "already");
   assert.ok(again.data.lastAt);
 
-  // El mismo teléfono no puede canjear por otro niño.
+  // El mismo teléfono sí puede canjear por otro hijo.
   const other = await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: tomas, productId: helado } });
-  assert.equal(other.data.result, "device_limit");
-  assert.equal(other.data.claimedFor, "Sofía Pérez");
+  assert.equal(other.data.result, "ok");
+  assert.equal(info.data.perDevice, 4);
 
   // Sí puede pedir el 2.º dulce de su propia hija.
   const dulce = overview.products.find((p: any) => p.name === "Dulce").id;
@@ -259,9 +259,9 @@ test("QR único del evento: el papá elige a su hijo y canjea una sola vez", asy
   assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: sofia, productId: dulce } })).data.result, "already");
 
   const after = await call(env, "GET", `c/${code}`, { headers: phoneA });
-  assert.equal(after.data.mine.length, 3);
+  assert.equal(after.data.mine.length, 4);
   assert.equal(after.data.participants.find((p: any) => p.id === sofia).used[helado], 1);
-  assert.equal(after.data.stats.products.find((p: any) => p.id === helado).delivered, 1);
+  assert.equal(after.data.stats.products.find((p: any) => p.id === helado).delivered, 2);
 });
 
 test("QR único: sin teléfono identificado, evento cerrado o código falso", async () => {

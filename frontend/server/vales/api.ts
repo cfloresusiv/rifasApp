@@ -39,7 +39,7 @@ export const LIMITS = {
   qtyPerPerson: 10,
   nameLength: 80,
   undoStaffMs: 2 * 60_000,
-  childrenPerDevice: 1,
+  childrenPerDevice: 4,
 };
 
 // ---- Filas ----
@@ -664,6 +664,7 @@ async function selfServiceInfo(request: Request, env: Env, code: string, now: Da
       used: Object.fromEntries(products.map((pr) => [pr.id, used.get(`${p.id}:${pr.id}`)?.n ?? 0])),
     })),
     mine: mine.map((m) => ({ participantId: m.participant_id, productId: m.product_id, at: m.created_at })),
+    perDevice: LIMITS.childrenPerDevice,
     stats: await eventStats(env, event.id, products),
     serverTime: now.toISOString(),
   });
@@ -689,14 +690,11 @@ async function selfServiceClaim(request: Request, env: Env, code: string, now: D
   const productInfo = { id: product.id, name: product.name, emoji: product.emoji };
   if (participant.status !== "active") return reply("revoked", { participant: who, product: productInfo });
 
-  // Un teléfono canjea por un solo niño: así nadie retira lo de otros desde su celular.
+  // Un teléfono puede canjear por sus hijos (hasta un tope), para que nadie retire lo de todo el curso.
   const mine = await deviceClaims(env, event.id, device);
-  const other = mine.find((m) => m.participant_id !== participant.id);
-  if (other && mine.length >= LIMITS.childrenPerDevice) {
-    const otherName = await env.DB.prepare("SELECT name FROM vale_participants WHERE id = ?")
-      .bind(other.participant_id)
-      .first<{ name: string }>();
-    return reply("device_limit", { participant: who, product: productInfo, claimedFor: otherName?.name ?? null });
+  const kids = new Set(mine.map((m) => m.participant_id));
+  if (!kids.has(participant.id) && kids.size >= LIMITS.childrenPerDevice) {
+    return reply("device_limit", { participant: who, product: productInfo, limit: LIMITS.childrenPerDevice });
   }
 
   const redemptionId = newId(14);

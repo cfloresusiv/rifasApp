@@ -55,14 +55,16 @@ export default function ValesCanje() {
     return info.products.find((p) => p.id === productId) ?? info.products[0] ?? null;
   }, [info, productId]);
 
-  const myChildId = info?.mine[0]?.participantId ?? null;
-  const myChild = info?.participants.find((p) => p.id === myChildId) ?? null;
+  const myIds = useMemo(() => new Set(info?.mine.map((m) => m.participantId) ?? []), [info]);
+  const myKids = useMemo(() => info?.participants.filter((p) => myIds.has(p.id)) ?? [], [info, myIds]);
+  const perDevice = info?.perDevice ?? 4;
+  const atLimit = myKids.length >= perDevice;
 
   const list = useMemo(() => {
     if (!info) return [];
     const q = norm(query.trim());
-    return info.participants.filter((p) => !q || norm(p.name).includes(q));
-  }, [info, query]);
+    return info.participants.filter((p) => !myIds.has(p.id) && (!q || norm(p.name).includes(q)));
+  }, [info, query, myIds]);
 
   async function claim() {
     if (!picked || !product) return;
@@ -167,18 +169,30 @@ export default function ValesCanje() {
             <div className="text-[19px] font-semibold">La entrega está cerrada</div>
             <p className="mt-1 text-[15px] text-[#6e6e73]">Si crees que es un error, habla con el mesón.</p>
           </Card>
-        ) : myChild ? (
-          <>
-            <div className="mb-2 ml-4 mt-7 text-[13px] uppercase tracking-wide text-[#6e6e73]">Tu hijo o hija</div>
-            <ChildRow p={myChild} productId={product.id} qty={product.qty} onPick={setPicked} highlight />
-            <p className="mx-4 mt-3 text-[13px] leading-snug text-[#86868b]">
-              Este teléfono ya canjeó por {myChild.name.split(" ")[0]}. Cada teléfono canjea por un solo niño; si tienes otro hijo
-              en el curso, pide ayuda en el mesón.
-            </p>
-          </>
         ) : (
           <>
-            <div className="mb-2 ml-4 mt-7 text-[13px] uppercase tracking-wide text-[#6e6e73]">¿Para quién es?</div>
+            {myKids.length > 0 && (
+              <>
+                <div className="mb-2 ml-4 mt-7 text-[13px] uppercase tracking-wide text-[#6e6e73]">Ya canjeaste desde este teléfono</div>
+                <Card className="overflow-hidden">
+                  {myKids.map((p, i) => (
+                    <div key={p.id}>
+                      {i > 0 && <Divider />}
+                      <ChildRow p={p} productId={product.id} qty={product.qty} onPick={setPicked} highlight />
+                    </div>
+                  ))}
+                </Card>
+              </>
+            )}
+            {atLimit ? (
+              <p className="mx-4 mt-3 text-[13px] leading-snug text-[#86868b]">
+                Este teléfono ya canjeó por {perDevice} niños, el máximo. Si te falta alguien, pide ayuda en el mesón.
+              </p>
+            ) : (
+              <>
+            <div className="mb-2 ml-4 mt-7 text-[13px] uppercase tracking-wide text-[#6e6e73]">
+              {myKids.length > 0 ? "¿Tienes otro hijo o hija en el curso?" : "¿Para quién es?"}
+            </div>
             <div className="sticky top-2 z-10 mb-2 flex items-center gap-2 rounded-[12px] bg-[#767680]/[0.12] px-3 py-2 backdrop-blur-xl">
               <Search className="h-4 w-4 text-[#86868b]" />
               <input
@@ -204,6 +218,8 @@ export default function ValesCanje() {
                 </div>
               ))}
             </Card>
+              </>
+            )}
           </>
         )}
       </main>
@@ -366,7 +382,7 @@ function ResultScreen({ r, offset, onClose, eventName }: { r: Shown; offset: num
     r.result === "already"
       ? `${first} ya recibió ${r.product ? r.product.name.toLowerCase() : ""}`.trim()
       : r.result === "device_limit"
-        ? "Este teléfono ya canjeó por otro niño"
+        ? "Este teléfono llegó al máximo"
         : r.result === "closed"
           ? "La entrega está cerrada"
           : r.result === "revoked"
@@ -376,7 +392,7 @@ function ResultScreen({ r, offset, onClose, eventName }: { r: Shown; offset: num
     r.result === "already"
       ? `Se canjeó a las ${timeOf(r.lastAt)}. No entregar otra vez.`
       : r.result === "device_limit"
-        ? `Ya se usó para ${r.claimedFor ?? "otro niño"}. Cada teléfono canjea por un solo niño. Si tienes otro hijo en el curso, pide ayuda en el mesón.`
+        ? `Cada teléfono canjea hasta por ${r.limit ?? 4} niños. Si te falta alguien, pide ayuda en el mesón.`
         : r.result === "closed"
           ? "El organizador cerró la entrega."
           : r.result === "revoked"

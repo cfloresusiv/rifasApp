@@ -131,6 +131,7 @@ export type SelfInfo = {
   products: Product[];
   participants: { id: string; name: string; group: string | null; used: Record<string, number> }[];
   mine: { participantId: string; productId: string; at: string }[];
+  perDevice?: number;
   stats: Stats;
   serverTime: string;
 };
@@ -145,5 +146,6 @@ export type ClaimResponse = {
   qty?: number;
   lastAt?: string | null;
   claimedFor?: string | null;
+  limit?: number;
   serverTime: string;
 };
