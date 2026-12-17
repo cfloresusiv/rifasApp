@@ -261,7 +261,7 @@ export function EmptyState({ icon, title, body, action }: { icon: ReactNode; tit
 }
 
 export const timeOf = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }) : "";
+  iso ? new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
 
 export const dateLabel = (d: string | null | undefined) => {
   if (!d) return "";

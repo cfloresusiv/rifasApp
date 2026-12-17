@@ -294,7 +294,7 @@ function ResultScreen({ r, house, offset, onClose, eventName }: { r: Shown; hous
         </Screen>
       );
     }
-    const clock = new Date(now).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const clock = new Date(now).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
     return (
       <div className="vales vales-ok fixed inset-0 z-50 flex flex-col overflow-hidden text-white">
         <div className="vales-ok-orb" />

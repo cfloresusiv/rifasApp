@@ -106,7 +106,7 @@ export default function ValePublic() {
   const closed = vale.event.status !== "active";
   const secondsLeft = Math.ceil((QR_WINDOW_MS - (serverNow % QR_WINDOW_MS)) / 1000);
   const progress = (serverNow % QR_WINDOW_MS) / QR_WINDOW_MS;
-  const clock = new Date(serverNow).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const clock = new Date(serverNow).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
   return (
     <div className="vales min-h-screen bg-[#f5f5f7] px-4 pb-10 pt-[max(env(safe-area-inset-top),20px)] text-[#1d1d1f]">
