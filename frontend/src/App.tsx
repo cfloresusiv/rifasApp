@@ -20,6 +20,7 @@ const ValesMeson = lazy(() => import("@/pages/vales/ValesMeson"));
 const ValesPrint = lazy(() => import("@/pages/vales/ValesPrint"));
 const ValePublic = lazy(() => import("@/pages/vales/ValePublic"));
 const ValesCanje = lazy(() => import("@/pages/vales/ValesCanje"));
+const ValesCasa = lazy(() => import("@/pages/vales/ValesCasa"));
 const ValesAfiche = lazy(() => import("@/pages/vales/ValesAfiche"));
 const ValesIngresar = lazy(() => import("@/pages/vales/ValesIngresar"));
 const ValesActivar = lazy(() => import("@/pages/vales/ValesActivar"));
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="/vales/e/:id/afiche" element={vales(<ValesAfiche />)} />
         <Route path="/v/:token" element={vales(<ValePublic />)} />
         <Route path="/c/:code" element={vales(<ValesCanje />)} />
+        <Route path="/h/:token" element={vales(<ValesCasa />)} />
 
         <Route element={<RequireAuth />}>
           <Route path="/raffles/new" element={<RaffleForm />} />

@@ -279,9 +279,9 @@ function NameSearch({ eventId, auth, onPick, working }: { eventId: string; auth:
     <div className="flex h-full flex-col bg-[#1c1c1e] px-4 pt-4">
       <div className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5">
         <Search className="h-4 w-4 text-white/50" />
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre del niño" className="w-full bg-transparent text-[17px] text-white placeholder:text-white/40 focus:outline-none" />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Casa" className="w-full bg-transparent text-[17px] text-white placeholder:text-white/40 focus:outline-none" />
       </div>
-      <p className="mt-2 px-1 text-[13px] text-white/50">Úsalo solo si el niño está presente y no trae su vale. Queda registrado como entrega manual.</p>
+      <p className="mt-2 px-1 text-[13px] text-white/50">Úsalo solo si la familia está presente y no trae su link. Queda registrado como entrega manual.</p>
       <div className="mt-3 flex-1 overflow-y-auto">
         {rows.map((r) => (
           <div key={r.id} className="mb-2 flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3">

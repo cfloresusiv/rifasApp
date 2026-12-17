@@ -53,6 +53,11 @@ interface ParticipantRow {
   device_bound_at: string | null;
   status: string;
   created_at: string;
+  units: number;
+  phone: string | null;
+  invited_at: string | null;
+  opened_at: string | null;
+  other_device_at: string | null;
 }
 interface RedemptionRow {
   id: string;
@@ -105,16 +110,22 @@ async function activeRedemptionsFor(env: Env, participantId: string): Promise<Re
   return r.results ?? [];
 }
 
-function productStatus(products: ProductRow[], redemptions: RedemptionRow[]) {
+const unitsOf = (p: { units?: number | null }) => Math.max(1, Math.floor(Number(p.units) || 1));
+/** Cupo de un producto para un participante: cantidad por niño × niños de la casa. */
+const allowance = (product: ProductRow, participant: { units?: number | null }) =>
+  product.qty_per_person * unitsOf(participant);
+
+function productStatus(products: ProductRow[], redemptions: RedemptionRow[], units = 1) {
   return products.map((p) => {
     const used = redemptions.filter((r) => r.product_id === p.id);
+    const qty = p.qty_per_person * units;
     return {
       id: p.id,
       name: p.name,
       emoji: p.emoji,
-      qty: p.qty_per_person,
+      qty,
       used: used.length,
-      remaining: Math.max(0, p.qty_per_person - used.length),
+      remaining: Math.max(0, qty - used.length),
       lastAt: used.length ? used[used.length - 1].created_at : null,
     };
   });
@@ -122,10 +133,10 @@ function productStatus(products: ProductRow[], redemptions: RedemptionRow[]) {
 
 async function eventStats(env: Env, eventId: string, products: ProductRow[]) {
   const people = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM vale_participants WHERE event_id = ? AND status = 'active'",
+    "SELECT COUNT(*) AS n, COALESCE(SUM(units), 0) AS kids FROM vale_participants WHERE event_id = ? AND status = 'active'",
   )
     .bind(eventId)
-    .first<{ n: number }>();
+    .first<{ n: number; kids: number }>();
   const counts = await env.DB.prepare(
     `SELECT r.product_id AS product_id, COUNT(*) AS n
        FROM vale_redemptions r JOIN vale_participants p ON p.id = r.participant_id
@@ -136,10 +147,12 @@ async function eventStats(env: Env, eventId: string, products: ProductRow[]) {
     .all<{ product_id: string; n: number }>();
   const byProduct = new Map((counts.results ?? []).map((c) => [c.product_id, Number(c.n)]));
   const participants = Number(people?.n ?? 0);
+  const kids = Number(people?.kids ?? 0);
   return {
     participants,
+    kids,
     products: products.map((p) => {
-      const total = participants * p.qty_per_person;
+      const total = kids * p.qty_per_person;
       const delivered = byProduct.get(p.id) ?? 0;
       return { id: p.id, name: p.name, emoji: p.emoji, total, delivered, remaining: Math.max(0, total - delivered) };
     }),
@@ -163,19 +176,45 @@ const publicEvent = (e: EventRow) => ({
 });
 
 // ---- Participantes ----
-function parseParticipants(input: unknown): { name: string; group: string | null }[] {
+type NewParticipant = { name: string; group: string | null; units: number; phone: string | null };
+
+/** Deja el teléfono en dígitos con código de país (Chile por defecto): "9 1234 5678" → "56912345678". */
+export function cleanPhone(v: unknown): string | null {
+  if (typeof v !== "string" && typeof v !== "number") return null;
+  let d = String(v).replace(/\D/g, "");
+  if (!d) return null;
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 8) d = `569${d}`; // celular chileno sin el 9 inicial
+  else if (d.length === 9 && d.startsWith("9")) d = `56${d}`;
+  return d.length >= 10 && d.length <= 15 ? d : null;
+}
+const cleanUnits = (v: unknown) =>
+  Math.min(LIMITS.unitsPerParticipant, Math.max(1, Math.floor(Number(v)) || 1));
+
+/** Acepta {name, group, units} o líneas de texto como "Casa 1B 3" (el número final son los niños). */
+function parseParticipants(input: unknown): NewParticipant[] {
   if (!Array.isArray(input)) return [];
-  const out: { name: string; group: string | null }[] = [];
+  const out: NewParticipant[] = [];
   for (const item of input) {
-    const name = cleanText(typeof item === "string" ? item : (item as { name?: unknown })?.name);
+    let raw = typeof item === "string" ? item : (item as { name?: unknown })?.name;
+    let units: unknown = typeof item === "object" && item ? (item as { units?: unknown }).units : undefined;
+    if (typeof item === "string") {
+      const m = /^(.*?)[\s:;,=-]+(\d{1,2})\s*(niñ[oa]s?|hijos?)?$/i.exec(item.trim());
+      if (m && m[1].trim()) {
+        raw = m[1];
+        units = m[2];
+      }
+    }
+    const name = cleanText(raw);
     if (!name) continue;
-    const group = typeof item === "object" ? cleanText((item as { group?: unknown })?.group, 40) || null : null;
-    out.push({ name, group });
+    const group = typeof item === "object" && item ? cleanText((item as { group?: unknown })?.group, 40) || null : null;
+    const phone = typeof item === "object" && item ? cleanPhone((item as { phone?: unknown }).phone) : null;
+    out.push({ name, group, units: cleanUnits(units), phone });
   }
   return out;
 }
 
-async function insertParticipants(env: Env, eventId: string, list: { name: string; group: string | null }[], now: string) {
+async function insertParticipants(env: Env, eventId: string, list: NewParticipant[], now: string) {
   const existing = await env.DB.prepare("SELECT print_code FROM vale_participants WHERE event_id = ?")
     .bind(eventId)
     .all<{ print_code: string }>();
@@ -187,9 +226,9 @@ async function insertParticipants(env: Env, eventId: string, list: { name: strin
     codes.add(code);
     statements.push(
       env.DB.prepare(
-        `INSERT INTO vale_participants (id, event_id, name, group_name, token, print_code, qr_key, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
-      ).bind(newId(12), eventId, p.name, p.group, newSecret(32), code, newSecret(32), now),
+        `INSERT INTO vale_participants (id, event_id, name, group_name, token, print_code, qr_key, status, created_at, units, phone)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+      ).bind(newId(12), eventId, p.name, p.group, newSecret(32), code, newSecret(32), now, p.units, p.phone),
     );
   }
   // D1 limita el tamaño de cada batch; lo partimos en grupos.
@@ -216,7 +255,7 @@ async function createEvent(request: Request, env: Env, user: SessionUser, now: D
   if (products.length > LIMITS.products) throw new HttpError(422, `Máximo ${LIMITS.products} productos por evento.`);
 
   const participants = parseParticipants(body.participants);
-  if (participants.length === 0) throw new HttpError(422, "Agrega al menos un participante.");
+  if (participants.length === 0) throw new HttpError(422, "Agrega al menos una casa o un niño.");
   if (participants.length > LIMITS.participants)
     throw new HttpError(422, `Máximo ${LIMITS.participants} participantes por evento.`);
 
@@ -303,7 +342,12 @@ async function adminOverview(env: Env, event: EventRow) {
       printCode: p.print_code,
       deviceBound: Boolean(p.device_id),
       deviceBoundAt: p.device_bound_at,
-      products: productStatus(products, byParticipant.get(p.id) ?? []),
+      units: unitsOf(p),
+      phone: p.phone,
+      invitedAt: p.invited_at,
+      openedAt: p.opened_at,
+      otherDeviceAt: p.other_device_at,
+      products: productStatus(products, byParticipant.get(p.id) ?? [], unitsOf(p)),
     })),
     activity: redemptions.slice(0, 30).map((r) => ({
       id: r.id,
@@ -332,13 +376,15 @@ async function searchParticipants(request: Request, env: Env, event: EventRow) {
   const rows =
     (
       await env.DB.prepare(
-        `SELECT id, name, group_name, status FROM vale_participants
+        `SELECT id, name, group_name, status, units FROM vale_participants
           WHERE event_id = ? AND name LIKE ? ESCAPE '\\' ORDER BY name COLLATE NOCASE LIMIT 8`,
       )
         .bind(event.id, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
-        .all<{ id: string; name: string; group_name: string | null; status: string }>()
+        .all<{ id: string; name: string; group_name: string | null; status: string; units: number }>()
     ).results ?? [];
-  return json({ participants: rows.map((r) => ({ id: r.id, name: r.name, group: r.group_name, status: r.status })) });
+  return json({
+    participants: rows.map((r) => ({ id: r.id, name: r.name, group: r.group_name, status: r.status, units: unitsOf(r) })),
+  });
 }
 
 type RedeemResult =
@@ -410,11 +456,11 @@ async function redeem(request: Request, env: Env, event: EventRow, role: Role, n
       WHERE (SELECT COUNT(*) FROM vale_redemptions
               WHERE participant_id = ? AND product_id = ? AND undone_at IS NULL) < ?`,
   )
-    .bind(redemptionId, event.id, participant.id, product.id, method, station, iso, participant.id, product.id, product.qty_per_person)
+    .bind(redemptionId, event.id, participant.id, product.id, method, station, iso, participant.id, product.id, allowance(product, participant))
     .run();
 
   const used = (await activeRedemptionsFor(env, participant.id)).filter((r) => r.product_id === product.id);
-  const remaining = Math.max(0, product.qty_per_person - used.length);
+  const remaining = Math.max(0, allowance(product, participant) - used.length);
 
   if (!inserted.meta?.changes) {
     const last = used[used.length - 1];
@@ -423,7 +469,7 @@ async function redeem(request: Request, env: Env, event: EventRow, role: Role, n
       product: productInfo,
       lastAt: last?.created_at ?? null,
       lastStation: last?.station ?? null,
-      qty: product.qty_per_person,
+      qty: allowance(product, participant),
     });
   }
   return reply("ok", {
@@ -432,7 +478,7 @@ async function redeem(request: Request, env: Env, event: EventRow, role: Role, n
     method,
     redemptionId,
     remaining,
-    qty: product.qty_per_person,
+    qty: allowance(product, participant),
     undoUntil: new Date(now.getTime() + (role === "admin" ? 24 * 3600_000 : LIMITS.undoStaffMs)).toISOString(),
   });
 }
@@ -559,7 +605,7 @@ async function publicVale(request: Request, env: Env, token: string, now: Date) 
     status: p.status,
     participantId: p.id,
     qrKey: p.qr_key,
-    products: productStatus(products, await activeRedemptionsFor(env, p.id)),
+    products: productStatus(products, await activeRedemptionsFor(env, p.id), unitsOf(p)),
   });
 }
 
@@ -577,101 +623,137 @@ async function loadEventByCode(env: Env, code: string): Promise<EventRow> {
   return event;
 }
 
-/** Niños que este teléfono ya canjeó en el evento. */
-async function deviceClaims(env: Env, eventId: string, device: string | null) {
-  if (!device) return [] as { participant_id: string; product_id: string; created_at: string }[];
-  const r = await env.DB.prepare(
-    `SELECT participant_id, product_id, created_at FROM vale_redemptions
-      WHERE event_id = ? AND device_id = ? AND undone_at IS NULL ORDER BY created_at`,
-  )
-    .bind(eventId, device)
-    .all<{ participant_id: string; product_id: string; created_at: string }>();
-  return r.results ?? [];
-}
-
-async function selfServiceInfo(request: Request, env: Env, code: string, now: Date) {
+async function selfServiceInfo(env: Env, code: string, now: Date) {
   const event = await loadEventByCode(env, code);
   const products = await loadProducts(env, event.id);
-  const participants =
-    (
-      await env.DB.prepare(
-        "SELECT id, name, group_name FROM vale_participants WHERE event_id = ? AND status = 'active' ORDER BY name COLLATE NOCASE",
-      )
-        .bind(event.id)
-        .all<{ id: string; name: string; group_name: string | null }>()
-    ).results ?? [];
-  const counts =
-    (
-      await env.DB.prepare(
-        `SELECT participant_id, product_id, COUNT(*) AS n, MAX(created_at) AS last_at FROM vale_redemptions
-          WHERE event_id = ? AND undone_at IS NULL GROUP BY participant_id, product_id`,
-      )
-        .bind(event.id)
-        .all<{ participant_id: string; product_id: string; n: number; last_at: string }>()
-    ).results ?? [];
-  const used = new Map(counts.map((c) => [`${c.participant_id}:${c.product_id}`, { n: Number(c.n), lastAt: c.last_at }]));
-  const mine = await deviceClaims(env, event.id, cleanDevice(request));
   return json({
     event: { id: event.id, name: event.name, orgName: event.org_name, eventDate: event.event_date, status: event.status },
     products: products.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, qty: p.qty_per_person })),
-    participants: participants.map((p) => ({
-      id: p.id,
-      name: p.name,
-      group: p.group_name,
-      used: Object.fromEntries(products.map((pr) => [pr.id, used.get(`${p.id}:${pr.id}`)?.n ?? 0])),
-    })),
-    mine: mine.map((m) => ({ participantId: m.participant_id, productId: m.product_id, at: m.created_at })),
-    perDevice: perDeviceOf(event),
     stats: await eventStats(env, event.id, products),
     serverTime: now.toISOString(),
   });
 }
 
 async function selfServiceClaim(request: Request, env: Env, code: string, now: Date) {
+  // Nadie canjea eligiendo de una lista: cada casa usa su link personal (si no, cualquiera podría
+  // decir que es de otra casa y gastar sus vales). Se deja la ruta para avisar a pantallas viejas.
   const event = await loadEventByCode(env, code);
+  await readJson(request).catch(() => ({}));
+  return json({ result: event.status === "active" ? "use_link" : "closed", serverTime: now.toISOString() });
+}
+
+/**
+ * Canjea uno o varios vales de una vez (ej. los 3 de la casa). Cada uno entra solo si aún queda
+ * cupo, así dos teléfonos de la misma casa nunca pasan del total.
+ */
+async function claimUnits(
+  env: Env,
+  event: EventRow,
+  participant: ParticipantRow,
+  product: ProductRow,
+  countIn: unknown,
+  device: string | null,
+  now: Date,
+  reply: (result: string, extra?: Record<string, unknown>) => Response,
+) {
+  const who = { id: participant.id, name: participant.name, group: participant.group_name };
+  const productInfo = { id: product.id, name: product.name, emoji: product.emoji };
+  const limit = allowance(product, participant);
+  const wanted = Math.min(limit, Math.max(1, Math.floor(Number(countIn)) || 1));
+  const iso = now.toISOString();
+  let count = 0;
+  let redemptionId = "";
+  for (let i = 0; i < wanted; i++) {
+    const id = newId(14);
+    const inserted = await env.DB.prepare(
+      `INSERT INTO vale_redemptions (id, event_id, participant_id, product_id, method, station, created_at, device_id)
+       SELECT ?, ?, ?, ?, 'self', NULL, ?, ?
+        WHERE (SELECT COUNT(*) FROM vale_redemptions
+                WHERE participant_id = ? AND product_id = ? AND undone_at IS NULL) < ?`,
+    )
+      .bind(id, event.id, participant.id, product.id, iso, device, participant.id, product.id, limit)
+      .run();
+    if (!inserted.meta?.changes) break;
+    count++;
+    redemptionId ||= id;
+  }
+  const usedRows = (await activeRedemptionsFor(env, participant.id)).filter((r) => r.product_id === product.id);
+  const remaining = Math.max(0, limit - usedRows.length);
+  if (count === 0) {
+    const last = usedRows[usedRows.length - 1];
+    return reply("already", { participant: who, product: productInfo, lastAt: last?.created_at ?? null, qty: limit });
+  }
+  return reply("ok", { participant: who, product: productInfo, redemptionId, at: iso, count, remaining, qty: limit });
+}
+
+// ---- Link personal de cada casa (invitación por WhatsApp) ----
+
+async function loadHouse(env: Env, token: string): Promise<ParticipantRow> {
+  if (!/^[0-9A-Za-z]{20,64}$/.test(token)) throw new HttpError(404, "Este link no es válido.");
+  const p = await env.DB.prepare("SELECT * FROM vale_participants WHERE token = ?").bind(token).first<ParticipantRow>();
+  if (!p) throw new HttpError(404, "Este link no es válido o fue reemplazado.");
+  return p;
+}
+
+/**
+ * El link queda amarrado al primer teléfono que lo abre. Si lo abre otro, no puede canjear y el
+ * panel del organizador lo muestra; el organizador puede liberarlo o generar un link nuevo.
+ */
+async function bindHouse(env: Env, p: ParticipantRow, device: string, now: Date): Promise<boolean> {
+  const iso = now.toISOString();
+  if (!p.device_id) {
+    await env.DB.prepare(
+      "UPDATE vale_participants SET device_id = ?, device_bound_at = ?, opened_at = COALESCE(opened_at, ?) WHERE id = ? AND device_id IS NULL",
+    )
+      .bind(device, iso, iso, p.id)
+      .run();
+    p.device_id =
+      (await env.DB.prepare("SELECT device_id FROM vale_participants WHERE id = ?").bind(p.id).first<{ device_id: string | null }>())
+        ?.device_id ?? null;
+  }
+  if (p.device_id === device) return true;
+  await env.DB.prepare("UPDATE vale_participants SET other_device_at = ? WHERE id = ?").bind(iso, p.id).run();
+  return false;
+}
+
+async function houseInfo(request: Request, env: Env, token: string, now: Date) {
+  const p = await loadHouse(env, token);
+  const event = await loadEvent(env, p.event_id);
+  const products = await loadProducts(env, event.id);
   const device = cleanDevice(request);
   if (!device) throw new HttpError(400, "No pude identificar este teléfono. Recarga la página.");
+  const base = {
+    event: { id: event.id, name: event.name, orgName: event.org_name, eventDate: event.event_date, status: event.status },
+    house: { id: p.id, name: p.name, units: unitsOf(p), printCode: p.print_code, status: p.status },
+    serverTime: now.toISOString(),
+  };
+  if (!(await bindHouse(env, p, device, now))) return json({ ...base, locked: true }, 423);
+  return json({
+    ...base,
+    locked: false,
+    products: productStatus(products, await activeRedemptionsFor(env, p.id), unitsOf(p)),
+  });
+}
+
+async function houseClaim(request: Request, env: Env, token: string, now: Date) {
+  const p = await loadHouse(env, token);
+  const event = await loadEvent(env, p.event_id);
   const body = await readJson(request);
   const products = await loadProducts(env, event.id);
-  const product = products.find((p) => p.id === body.productId);
+  const product = products.find((x) => x.id === body.productId);
   const reply = (result: string, extra: Record<string, unknown> = {}) =>
     json({ result, serverTime: now.toISOString(), ...extra });
   if (!product) return reply("unknown_product");
+  // Hay que estar en el mesón: el QR escaneado debe ser el del afiche de este evento.
+  const scanned = typeof body.code === "string" ? body.code.trim() : "";
+  const code = /\/c\/([0-9A-Za-z]+)/.exec(scanned)?.[1] ?? scanned;
+  if (!code || code !== (await ensurePublicCode(env, event))) return reply("wrong_qr");
   if (event.status !== "active") return reply("closed");
-
-  const participant = await env.DB.prepare("SELECT * FROM vale_participants WHERE id = ? AND event_id = ?")
-    .bind(body.participantId, event.id)
-    .first<ParticipantRow>();
-  if (!participant) return reply("invalid");
-  const who = { id: participant.id, name: participant.name, group: participant.group_name };
-  const productInfo = { id: product.id, name: product.name, emoji: product.emoji };
-  if (participant.status !== "active") return reply("revoked", { participant: who, product: productInfo });
-
-  // Un teléfono puede canjear por sus hijos (hasta un tope), para que nadie retire lo de todo el curso.
-  const mine = await deviceClaims(env, event.id, device);
-  const kids = new Set(mine.map((m) => m.participant_id));
-  const perDevice = perDeviceOf(event);
-  if (!kids.has(participant.id) && kids.size >= perDevice) {
-    return reply("device_limit", { participant: who, product: productInfo, limit: perDevice });
-  }
-
-  const redemptionId = newId(14);
-  const iso = now.toISOString();
-  const inserted = await env.DB.prepare(
-    `INSERT INTO vale_redemptions (id, event_id, participant_id, product_id, method, station, created_at, device_id)
-     SELECT ?, ?, ?, ?, 'self', NULL, ?, ?
-      WHERE (SELECT COUNT(*) FROM vale_redemptions
-              WHERE participant_id = ? AND product_id = ? AND undone_at IS NULL) < ?`,
-  )
-    .bind(redemptionId, event.id, participant.id, product.id, iso, device, participant.id, product.id, product.qty_per_person)
-    .run();
-  const usedRows = (await activeRedemptionsFor(env, participant.id)).filter((r) => r.product_id === product.id);
-  const remaining = Math.max(0, product.qty_per_person - usedRows.length);
-  if (!inserted.meta?.changes) {
-    const last = usedRows[usedRows.length - 1];
-    return reply("already", { participant: who, product: productInfo, lastAt: last?.created_at ?? null, qty: product.qty_per_person });
-  }
-  return reply("ok", { participant: who, product: productInfo, redemptionId, at: iso, remaining, qty: product.qty_per_person });
+  const who = { id: p.id, name: p.name, group: p.group_name };
+  const device = cleanDevice(request);
+  if (!device || !(await bindHouse(env, p, device, now))) return reply("locked", { participant: who });
+  if (p.status !== "active") return reply("revoked", { participant: who, product: { id: product.id, name: product.name, emoji: product.emoji } });
+  return claimUnits(env, event, p, product, body.count, device, now, reply);
 }
 
 export async function handle(request: Request, env: Env, path: string[], now: Date = new Date()): Promise<Response> {
@@ -687,8 +769,10 @@ export async function handle(request: Request, env: Env, path: string[], now: Da
       return await createEvent(request, env, user, now);
     }
     if (a === "v" && b && !c && method === "GET") return await publicVale(request, env, b, now);
-    if (a === "c" && b && !c && method === "GET") return await selfServiceInfo(request, env, b, now);
+    if (a === "c" && b && !c && method === "GET") return await selfServiceInfo(env, b, now);
     if (a === "c" && b && c === "claim" && method === "POST") return await selfServiceClaim(request, env, b, now);
+    if (a === "h" && b && !c && method === "GET") return await houseInfo(request, env, b, now);
+    if (a === "h" && b && c === "claim" && method === "POST") return await houseClaim(request, env, b, now);
 
     if (a === "events" && b) {
       const event = await loadEvent(env, b);
@@ -712,6 +796,27 @@ export async function handle(request: Request, env: Env, path: string[], now: Da
       if (c === "participants" && !d && method === "POST") {
         await authorize(request, env, event, "admin", now);
         return await addParticipants(request, env, event, now);
+      }
+      if (c === "participants" && d && e === "edit" && method === "POST") {
+        await authorize(request, env, event, "admin", now);
+        const body = await readJson(request);
+        const units = cleanUnits(body.units);
+        const phone = body.phone === undefined ? undefined : cleanPhone(body.phone);
+        if (typeof body.phone === "string" && body.phone.trim() && !phone)
+          throw new HttpError(422, "Ese teléfono no parece válido. Usa el formato +56 9 1234 5678.");
+        const r = await (phone === undefined
+          ? env.DB.prepare("UPDATE vale_participants SET units = ? WHERE id = ? AND event_id = ?").bind(units, d, event.id)
+          : env.DB.prepare("UPDATE vale_participants SET units = ?, phone = ? WHERE id = ? AND event_id = ?").bind(units, phone, d, event.id)
+        ).run();
+        if (!r.meta?.changes) throw new HttpError(404, "No encontramos esa casa.");
+        return json({ ok: true, units, phone: phone ?? null });
+      }
+      if (c === "participants" && d && e === "invited" && method === "POST") {
+        await authorize(request, env, event, "admin", now);
+        await env.DB.prepare("UPDATE vale_participants SET invited_at = ? WHERE id = ? AND event_id = ?")
+          .bind(now.toISOString(), d, event.id)
+          .run();
+        return json({ ok: true });
       }
       if (c === "participants" && d && e && method === "POST") {
         await authorize(request, env, event, "admin", now);

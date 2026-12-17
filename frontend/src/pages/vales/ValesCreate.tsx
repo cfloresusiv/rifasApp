@@ -2,9 +2,10 @@ import { Minus, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { valesApi, ValesError } from "@/vales/api";
+import { formatPhone, parseHouses } from "@/vales/houses";
 import { rememberEvent, saveKey } from "@/vales/keys";
 import { loginPath, useSession } from "@/vales/session";
-import { Button, Card, Divider, Field, inputClass, LargeTitle, NavBar, Screen, SectionLabel, Spinner, Stepper, cx } from "@/vales/ui";
+import { Button, Card, Divider, Field, inputClass, LargeTitle, NavBar, Screen, SectionLabel, Spinner, cx } from "@/vales/ui";
 
 type CatalogItem = { id: string; name: string; emoji: string };
 
@@ -18,22 +19,6 @@ const PRESETS: ProductDraft[] = [
   { name: "Regalo", emoji: "🎁", qty: 1 },
 ];
 
-/** "Sofía Pérez, 2°B" → { name, group }. Acepta coma, tabulación o punto y coma (pegado desde Excel). */
-function parseList(text: string) {
-  const seen = new Set<string>();
-  const out: { name: string; group: string | null }[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const [rawName, rawGroup] = line.split(/[\t;,]/);
-    const name = (rawName ?? "").replace(/^\s*\d+[.)-]\s*/, "").replace(/\s+/g, " ").trim();
-    if (!name) continue;
-    const key = name.toLocaleLowerCase("es");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ name, group: rawGroup?.trim() || null });
-  }
-  return out;
-}
-
 export default function ValesCreate() {
   const { user, loading } = useSession();
   if (loading) return <Screen><NavBar back="/vales" /><Spinner /></Screen>;
@@ -46,7 +31,6 @@ function CreateForm() {
   const [presets, setPresets] = useState<ProductDraft[]>(PRESETS);
   const [types, setTypes] = useState<CatalogItem[]>([]);
   const [eventType, setEventType] = useState<string | null>(null);
-  const [perDevice, setPerDevice] = useState(4);
   useEffect(() => {
     valesApi<{ products: CatalogItem[]; types: CatalogItem[] }>("admin/catalog")
       .then((c) => {
@@ -64,11 +48,10 @@ function CreateForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const people = useMemo(() => parseList(listText), [listText]);
-  const duplicates = useMemo(
-    () => listText.split(/\r?\n/).filter((l) => l.trim()).length - people.length,
-    [listText, people],
-  );
+  const parsed = useMemo(() => parseHouses(listText), [listText]);
+  const people = parsed.houses;
+  const kids = people.reduce((n, h) => n + h.units, 0);
+  const withPhone = people.filter((h) => h.phone).length;
 
   const canNext = [name.trim().length > 0, products.some((p) => p.name.trim()), people.length > 0][step] ?? true;
 
@@ -88,7 +71,6 @@ function CreateForm() {
           orgName,
           eventDate,
           eventType,
-          perDeviceLimit: perDevice,
           products: products.filter((p) => p.name.trim()),
           participants: people,
         },
@@ -102,7 +84,7 @@ function CreateForm() {
     }
   }
 
-  const titles = ["Tu evento", "¿Qué se entrega?", "¿Quiénes reciben?", "Revisa y crea"];
+  const titles = ["Tu evento", "¿Qué se entrega?", "Casas invitadas", "Revisa y crea"];
 
   return (
     <Screen>
@@ -219,38 +201,60 @@ function CreateForm() {
                 </>
               )}
             </Card>
-            <SectionLabel>Control</SectionLabel>
-            <Card>
-              <div className="flex items-center gap-3 px-4 py-3">
-                <div className="flex-1">
-                  <div className="text-[17px]">Niños por teléfono</div>
-                  <div className="text-[13px] leading-snug text-[#86868b]">Para hermanos. Evita que alguien canjee por todo el curso.</div>
-                </div>
-                <Stepper label="Niños por teléfono" value={perDevice} onChange={setPerDevice} />
-              </div>
-            </Card>
           </>
         )}
 
         {step === 2 && (
           <>
-            <LargeTitle eyebrow="Paso 3 de 4" title={titles[2]} subtitle="Pega la lista del curso: un nombre por línea. Puedes agregar el curso después de una coma." />
+            <LargeTitle
+              eyebrow="Paso 3 de 4"
+              title={titles[2]}
+              subtitle="Una casa por línea: la casa, cuántos niños hay y el WhatsApp del papá o la mamá. Cada niño es un vale."
+            />
             <Card className="p-1">
               <textarea
                 autoFocus
-                rows={12}
-                className="w-full resize-y rounded-[20px] bg-transparent px-4 py-3 text-[17px] leading-relaxed placeholder:text-[#c7c7cc] focus:outline-none"
-                placeholder={"Sofía Pérez\nTomás Rojas, 2°B\nLeón Flores"}
+                rows={8}
+                className="w-full resize-y rounded-[20px] bg-transparent px-4 py-3 font-mono text-[16px] leading-relaxed placeholder:text-[#c7c7cc] focus:outline-none"
+                placeholder={"1B 3 +56 9 1234 5678\n2 4 9 8765 4321\n3A 2 912345670"}
                 value={listText}
                 onChange={(e) => setListText(e.target.value)}
               />
             </Card>
-            <div className="mt-3 flex items-center justify-between px-2 text-[15px] text-[#6e6e73]">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-2 text-[15px] text-[#6e6e73]">
               <span>
-                <b className="text-[#1d1d1f]">{people.length}</b> {people.length === 1 ? "niño" : "niños"}
+                <b className="text-[#1d1d1f]">{people.length}</b> {people.length === 1 ? "casa" : "casas"} ·{" "}
+                <b className="text-[#1d1d1f]">{kids}</b> {kids === 1 ? "niño" : "niños"}
               </span>
-              {duplicates > 0 && <span className="text-[#c93400]">{duplicates} repetido(s) se omiten</span>}
+              {parsed.repeated > 0 && <span className="text-[#c93400]">{parsed.repeated} repetida(s) se omiten</span>}
             </div>
+            {parsed.badPhones.length > 0 && (
+              <p className="mt-2 px-2 text-[15px] text-[#c93400]">Revisa estos teléfonos: {parsed.badPhones.join(", ")}</p>
+            )}
+            {people.length > 0 && (
+              <>
+                <SectionLabel>Así quedan</SectionLabel>
+                <Card className="max-h-[320px] overflow-y-auto">
+                  {people.map((h, i) => (
+                    <div key={h.name}>
+                      {i > 0 && <Divider />}
+                      <div className="flex items-center gap-3 px-4 py-2.5">
+                        <span className="min-w-0 flex-1 truncate text-[17px]">{h.name}</span>
+                        <span className="text-[15px] tabular-nums text-[#6e6e73]">{h.units} {h.units === 1 ? "niño" : "niños"}</span>
+                        <span className={cx("w-[150px] text-right text-[13px] tabular-nums", h.phone ? "text-[#6e6e73]" : "text-[#c93400]")}>
+                          {h.phone ? formatPhone(h.phone) : "sin WhatsApp"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </Card>
+                {withPhone < people.length && (
+                  <p className="mt-2 px-2 text-[13px] leading-snug text-[#86868b]">
+                    Las casas sin WhatsApp también reciben su link; lo copias y se lo mandas como prefieras.
+                  </p>
+                )}
+              </>
+            )}
           </>
         )}
 
@@ -266,22 +270,22 @@ function CreateForm() {
                 {products.filter((p) => p.name.trim()).map((p) => (
                   <div key={p.name} className="flex items-center justify-between px-5 py-3 text-[17px]">
                     <span>{p.emoji} {p.name}</span>
-                    <span className="text-[#6e6e73]">{p.qty} por niño · {p.qty * people.length} en total</span>
+                    <span className="text-[#6e6e73]">{p.qty} por niño · {p.qty * kids} en total</span>
                   </div>
                 ))}
                 <div className="flex items-center justify-between px-5 py-3 text-[17px]">
-                  <span>Niños</span>
-                  <span className="text-[#6e6e73]">{people.length}</span>
+                  <span>Casas</span>
+                  <span className="text-[#6e6e73]">{people.length} · {kids} niños</span>
                 </div>
                 <div className="flex items-center justify-between px-5 py-3 text-[17px]">
-                  <span>Niños por teléfono</span>
-                  <span className="text-[#6e6e73]">hasta {perDevice}</span>
+                  <span>Con WhatsApp</span>
+                  <span className="text-[#6e6e73]">{withPhone} de {people.length}</span>
                 </div>
               </div>
             </Card>
             <p className="mt-4 px-2 text-[15px] leading-snug text-[#6e6e73]">
-              Al crear el evento queda en Mis eventos. Desde ahí imprimes el afiche con el QR y compartes el link con los
-              papás por WhatsApp. Puedes agregar niños después.
+              Al crear el evento, cada casa recibe su link personal. Desde el panel se lo mandas por WhatsApp con un toque e
+              imprimes el afiche con el QR del mesón. Puedes agregar casas después.
             </p>
             {error && <div className="mt-4 rounded-2xl bg-[#ff3b30]/10 px-4 py-3 text-[15px] text-[#d70015]">{error}</div>}
           </>

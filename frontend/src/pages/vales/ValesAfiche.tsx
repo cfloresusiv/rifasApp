@@ -3,10 +3,10 @@ import { ExternalLink, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { valesApi, ValesError, type AdminOverview } from "@/vales/api";
-import { canjeMessage, loginPath } from "@/vales/session";
+import { loginPath } from "@/vales/session";
 import { canjeLink, takeKey } from "@/vales/keys";
 import { QrCode } from "@/vales/QrCode";
-import { Button, CopyButton, EmptyState, NavBar, Screen, Spinner, WhatsAppButton, dateLabel } from "@/vales/ui";
+import { Button, CopyButton, EmptyState, NavBar, Screen, Spinner, dateLabel } from "@/vales/ui";
 
 export default function ValesAfiche() {
   const { id = "" } = useParams();
@@ -43,13 +43,12 @@ export default function ValesAfiche() {
       <div className="mx-auto max-w-2xl px-5 py-6 print:hidden">
         <h1 className="text-[28px] font-bold tracking-tight">Afiche con QR</h1>
         <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
-          Imprímelo y ponlo en el mesón. También puedes mandar el link al grupo de apoderados para que lo tengan a mano.
+          Imprímelo y ponlo en el mesón. Cada familia lo escanea desde su link personal de WhatsApp; el QR solo no sirve para retirar.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={() => window.print()}>
             <Printer className="h-4 w-4" /> Imprimir
           </Button>
-          <WhatsAppButton size="sm" text={canjeMessage(data.event.name, `tu ${data.products.map((p) => `${p.emoji} ${p.name.toLowerCase()}`).join(" o ")}`, link)} />
           <CopyButton text={link} label="Copiar link" />
           <a href={link} target="_blank" rel="noopener" className="inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium text-[#0071e3] hover:bg-[#0071e3]/5">
             <ExternalLink className="h-4 w-4" /> Probar
@@ -76,8 +75,8 @@ export default function ValesAfiche() {
 
           <ol className="mt-8 grid w-full max-w-lg grid-cols-3 gap-3 text-left">
             {[
-              ["1", "Escanea", "con la cámara del celular"],
-              ["2", "Elige", "el nombre de tu hijo o hija"],
+              ["1", "Abre", "el link de tu casa que llegó por WhatsApp"],
+              ["2", "Escanea", "este QR y elige cuántos retiras"],
               ["3", "Muestra", "la pantalla verde al recibir"],
             ].map(([n, t, d]) => (
               <li key={n} className="rounded-[18px] bg-[#f5f5f7] p-3 print:border print:border-black/10">
@@ -87,7 +86,7 @@ export default function ValesAfiche() {
               </li>
             ))}
           </ol>
-          <p className="mt-5 text-[13px] text-[#86868b]">Una vez por niño. Sin descargar nada ni registrarse.</p>
+          <p className="mt-5 text-[13px] text-[#86868b]">Un vale por niño de cada casa. Sin descargar nada ni registrarse.</p>
 
           <div className="mt-8 flex items-center gap-2 border-t border-black/10 pt-5 text-[13px] text-[#6e6e73]">
             Desarrollado por <span className="font-semibold tracking-[0.18em] text-[#1d1d1f]">USIV</span>

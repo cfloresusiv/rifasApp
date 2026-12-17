@@ -10,18 +10,18 @@ type MyEvent = { id: string; name: string; type: string | null; eventDate: strin
 const steps = [
   {
     icon: <ScanLine className="h-5 w-5" />,
-    title: "Un QR en el mesón",
-    body: "Imprimes un afiche. Cada papá lo escanea con la cámara, sin descargar nada ni registrarse.",
+    title: "Un link por casa",
+    body: "Cargas las casas con cuántos niños tienen y su WhatsApp. Cada una recibe su link personal desde tu WhatsApp.",
   },
   {
     icon: <Smartphone className="h-5 w-5" />,
-    title: "Elige a su hijo",
-    body: "Toca el nombre y confirma. Se descuenta al instante y aparece una pantalla verde animada.",
+    title: "Un QR en el mesón",
+    body: "El papá abre su link, escanea el afiche y elige cuántos retira. Aparece una pantalla verde animada.",
   },
   {
     icon: <ShieldCheck className="h-5 w-5" />,
     title: "Sin trampas",
-    body: "Cada nombre se canjea una vez, un papá puede canjear por cada uno de sus hijos desde su teléfono y una captura no sirve.",
+    body: "Cada casa retira solo sus vales, el link funciona en un solo teléfono y una captura no sirve.",
   },
 ];
 
@@ -50,7 +50,7 @@ export default function ValesHome() {
           >
             <LogIn className="h-5 w-5" /> Ingresar
           </Link>
-          <p className="mt-3 text-[13px] text-[#86868b]">Para organizadores. Las familias solo escanean el QR del evento.</p>
+          <p className="mt-3 text-[13px] text-[#86868b]">Para organizadores. Las familias solo abren su link y escanean el QR del mesón.</p>
         </div>
 
         <div className="mt-12 grid gap-3 md:grid-cols-3">

@@ -69,6 +69,7 @@ export type EventInfo = {
 
 export type Stats = {
   participants: number;
+  kids?: number;
   products: { id: string; name: string; emoji: string; total: number; delivered: number; remaining: number }[];
 };
 
@@ -81,6 +82,11 @@ export type AdminParticipant = {
   printCode: string;
   deviceBound: boolean;
   deviceBoundAt: string | null;
+  units: number;
+  phone: string | null;
+  invitedAt: string | null;
+  openedAt: string | null;
+  otherDeviceAt: string | null;
   products: ProductStatus[];
 };
 
@@ -131,23 +137,27 @@ export type PublicVale = {
 export type SelfInfo = {
   event: { id: string; name: string; orgName: string | null; eventDate: string | null; status: "active" | "closed" };
   products: Product[];
-  participants: { id: string; name: string; group: string | null; used: Record<string, number> }[];
-  mine: { participantId: string; productId: string; at: string }[];
-  perDevice?: number;
   stats: Stats;
   serverTime: string;
 };
 
+export type HouseInfo = {
+  event: { id: string; name: string; orgName: string | null; eventDate: string | null; status: "active" | "closed" };
+  house: { id: string; name: string; units: number; printCode: string; status: "active" | "revoked" };
+  locked: boolean;
+  products?: ProductStatus[];
+  serverTime: string;
+};
+
 export type ClaimResponse = {
-  result: "ok" | "already" | "device_limit" | "closed" | "revoked" | "invalid" | "unknown_product";
+  result: "ok" | "already" | "closed" | "revoked" | "invalid" | "unknown_product" | "use_link" | "wrong_qr" | "locked";
   participant?: { id: string; name: string; group: string | null };
   product?: { id: string; name: string; emoji: string };
   redemptionId?: string;
   at?: string;
+  count?: number;
   remaining?: number;
   qty?: number;
   lastAt?: string | null;
-  claimedFor?: string | null;
-  limit?: number;
   serverTime: string;
 };

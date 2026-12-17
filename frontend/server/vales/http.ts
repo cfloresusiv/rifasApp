@@ -26,8 +26,9 @@ export const LIMITS = {
   qtyPerPerson: 10,
   nameLength: 80,
   undoStaffMs: 2 * 60_000,
-  childrenPerDevice: 4,
+  childrenPerDevice: 1,
   maxPerDevice: 10,
+  unitsPerParticipant: 30,
 };
 
 export class HttpError extends Error {

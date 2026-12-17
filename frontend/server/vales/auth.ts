@@ -291,7 +291,7 @@ async function removeCatalog(env: Env, id: string) {
 
 async function myEvents(env: Env, user: SessionUser) {
   const sql = `SELECT e.id, e.name, e.event_type, e.event_date, e.status, e.created_at, u.username AS owner,
-                      (SELECT COUNT(*) FROM vale_participants p WHERE p.event_id = e.id AND p.status = 'active') AS kids,
+                      (SELECT COALESCE(SUM(p.units), 0) FROM vale_participants p WHERE p.event_id = e.id AND p.status = 'active') AS kids,
                       (SELECT COUNT(*) FROM vale_redemptions r WHERE r.event_id = e.id AND r.undone_at IS NULL) AS delivered
                  FROM vale_events e LEFT JOIN vale_users u ON u.id = e.owner_user_id
                 ${user.role === "owner" ? "" : "WHERE e.owner_user_id = ?"}

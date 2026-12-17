@@ -1,6 +1,8 @@
 import {
+  AlertTriangle,
   Download,
   Link2,
+  Pencil,
   Lock,
   MessageCircle,
   Printer,
@@ -16,8 +18,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { formatPrintCode } from "../../../server/vales/crypto.ts";
 import { valesApi, ValesError, type AdminOverview, type AdminParticipant } from "@/vales/api";
-import { canjeLink, rememberEvent, saveKey, staffLink, takeKey, valeLink } from "@/vales/keys";
-import { canjeMessage, loginPath } from "@/vales/session";
+import { rememberEvent, saveKey, staffLink, takeKey } from "@/vales/keys";
+import { loginPath } from "@/vales/session";
+import { formatPhone, houseInviteMessage, houseLabel, houseLink, normalizePhone, parseHouses, whatsappTo } from "@/vales/houses";
 import { QrCode } from "@/vales/QrCode";
 import {
   Button,
@@ -33,7 +36,7 @@ import {
   Segmented,
   Spinner,
   Stepper,
-  WhatsAppButton,
+  inputClass,
   cx,
   dateLabel,
   timeOf,
@@ -80,19 +83,26 @@ function RowButton({ icon, label, onClick, tone = "default", detail }: { icon: R
   );
 }
 
-function whatsappText(eventName: string, p: AdminParticipant) {
-  return `Hola 👋 Este es el vale de ${p.name} para ${eventName}. Ábrelo en tu celular y muéstralo en el mesón: ${valeLink(p.token)}\n\nEs personal: funciona en el primer teléfono que lo abra.`;
+function whatAll(data: AdminOverview) {
+  return data.products.map((p) => `${p.emoji} ${p.name.toLowerCase()}`).join(" y ");
+}
+
+function inviteText(data: AdminOverview, p: AdminParticipant) {
+  const what = whatAll(data);
+  return houseInviteMessage({ eventName: data.event.name, house: p.name, units: p.units, what, link: houseLink(p.token) });
 }
 
 function toCsv(data: AdminOverview) {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const header = ["Nombre", "Curso", "Estado", "Código impreso", "Link del vale", ...data.products.map((p) => `${p.name} canjeados`)];
+  const header = ["Casa", "Niños", "Teléfono", "Estado", "Invitada", "Abrió el link", "Link personal", ...data.products.map((p) => `${p.name} retirados`)];
   const rows = data.participants.map((p) => [
-    p.name,
-    p.group ?? "",
-    p.status === "active" ? "Activo" : "Anulado",
-    formatPrintCode(p.printCode),
-    valeLink(p.token),
+    houseLabel(p.name),
+    String(p.units),
+    formatPhone(p.phone),
+    p.status === "active" ? "Activa" : "Anulada",
+    p.invitedAt ? "Sí" : "No",
+    p.openedAt ? "Sí" : "No",
+    houseLink(p.token),
     ...p.products.map((x) => `${x.used}/${x.qty}`),
   ]);
   return [header, ...rows].map((r) => r.map((c) => esc(String(c))).join(";")).join("\n");
@@ -105,12 +115,14 @@ export default function ValesAdmin() {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState<ValesError | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "pending" | "done">("all");
+  const [filter, setFilter] = useState<"all" | "uninvited" | "pending" | "done">("all");
   const [selected, setSelected] = useState<AdminParticipant | null>(null);
-  const [sheet, setSheet] = useState<null | "welcome" | "meson" | "add">(params.get("nuevo") ? "welcome" : null);
+  const [sheet, setSheet] = useState<null | "welcome" | "meson" | "add" | "invite">(params.get("nuevo") ? "welcome" : null);
   const [staffKey, setStaffKey] = useState(() => localStorage.getItem(`vales:staff:${id}`));
   const [addText, setAddText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ units: number; phone: string } | null>(null);
+  const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
 
   const load = useCallback(async () => {
     try {
@@ -149,8 +161,9 @@ export default function ValesAdmin() {
     if (!data) return [];
     const q = query.trim().toLocaleLowerCase("es");
     return data.participants.filter((p) => {
-      if (q && !`${p.name} ${p.group ?? ""}`.toLocaleLowerCase("es").includes(q)) return false;
+      if (q && !`${houseLabel(p.name)} ${p.phone ?? ""}`.toLocaleLowerCase("es").includes(q)) return false;
       const done = p.products.every((x) => x.remaining === 0);
+      if (filter === "uninvited") return !p.invitedAt && p.status === "active";
       if (filter === "pending") return !done && p.status === "active";
       if (filter === "done") return done;
       return true;
@@ -194,9 +207,13 @@ export default function ValesAdmin() {
   const { event, stats } = data;
   const closed = event.status === "closed";
   const revoked = data.participants.filter((p) => p.status === "revoked").length;
-  const shareLink = event.publicCode ? canjeLink(event.publicCode) : null;
-  const what = data.products.map((p) => `${p.emoji} ${p.name.toLowerCase()}`).join(" o ");
-  const shareText = shareLink ? canjeMessage(event.name, `tu ${what}`, shareLink) : "";
+  const active = data.participants.filter((p) => p.status === "active");
+  const invited = active.filter((p) => p.invitedAt).length;
+  const opened = active.filter((p) => p.openedAt).length;
+  const finished = active.filter((p) => p.products.every((x) => x.remaining === 0)).length;
+  const withPhone = active.filter((p) => p.phone).length;
+  const toInvite = active.filter((p) => p.phone && !p.invitedAt && !skipped.has(p.id));
+  const nextInvite = toInvite[0] ?? null;
 
   async function rotateStaff() {
     if (!confirm("El link anterior del mesón dejará de funcionar. ¿Generar uno nuevo?")) return;
@@ -259,61 +276,65 @@ export default function ValesAdmin() {
               </div>
             ))}
           </div>
-          <div className="mt-4 text-[13px] text-[#86868b]">
-            {stats.participants} niños con vale activo{revoked ? ` · ${revoked} anulado(s)` : ""} · se actualiza solo
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+            {[
+              { n: invited, label: "invitadas" },
+              { n: opened, label: "abrieron el link" },
+              { n: finished, label: "retiraron todo" },
+            ].map((x) => (
+              <div key={x.label} className="rounded-[14px] bg-black/[0.03] px-2 py-2.5">
+                <div className="text-[22px] font-bold leading-none tabular-nums">
+                  {x.n}
+                  <span className="text-[14px] font-medium text-[#86868b]"> / {active.length}</span>
+                </div>
+                <div className="mt-1 text-[12px] text-[#6e6e73]">{x.label}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 text-[13px] text-[#86868b]">
+            {active.length} casas · {stats.kids ?? active.reduce((n, p) => n + p.units, 0)} niños{revoked ? ` · ${revoked} anulada(s)` : ""} · se actualiza solo
           </div>
         </Card>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
+          <QuickAction icon={<MessageCircle className="h-5 w-5" />} label="Invitar por WhatsApp" onClick={() => setSheet("invite")} />
           <QuickAction icon={<QrCodeIcon className="h-5 w-5" />} label="Afiche con QR" to={`/vales/e/${id}/afiche`} />
           <QuickAction icon={<ScanLine className="h-5 w-5" />} label="Link del mesón" onClick={() => setSheet("meson")} />
+          <QuickAction icon={<UserPlus className="h-5 w-5" />} label="Agregar casas" onClick={() => setSheet("add")} />
           <QuickAction icon={<Printer className="h-5 w-5" />} label="Imprimir vales" to={`/vales/e/${id}/imprimir`} />
-          <QuickAction icon={<UserPlus className="h-5 w-5" />} label="Agregar niños" onClick={() => setSheet("add")} />
           <QuickAction icon={<Download className="h-5 w-5" />} label="Exportar CSV" onClick={downloadCsv} />
         </div>
 
-        {shareLink && (
-          <Card className="mt-4 p-4">
-            <div className="text-[17px] font-semibold">Compartir con los papás</div>
-            <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
-              Manda el link al grupo del curso o a cada papá. Es el mismo del QR del afiche: cada uno elige a su hijo.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <WhatsAppButton size="sm" text={shareText} />
-              <CopyButton text={shareLink} label="Copiar link" />
-            </div>
-          </Card>
-        )}
-
-        <SectionLabel>Control</SectionLabel>
-        <Card>
-          <div className="flex items-center gap-3 px-4 py-3">
-            <div className="flex-1">
-              <div className="text-[17px]">Niños por teléfono</div>
-              <div className="text-[13px] leading-snug text-[#86868b]">Cuántos hermanos puede canjear un mismo celular.</div>
-            </div>
-            <Stepper
-              label="Niños por teléfono"
-              value={event.perDeviceLimit ?? 4}
-              onChange={(n) => act("settings", "settings", { perDeviceLimit: n })}
-            />
+        <Card className="mt-4 p-4">
+          <div className="text-[17px] font-semibold">Invitar a las casas</div>
+          <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
+            {invited} de {active.length} invitadas. A cada casa le llega su link personal por WhatsApp; con él escanean el QR del mesón. Nadie puede usar los vales de otra casa.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="success" onClick={() => setSheet("invite")}>
+              <MessageCircle className="h-4 w-4" /> {toInvite.length ? `Invitar (${toInvite.length} pendientes)` : "Invitar por WhatsApp"}
+            </Button>
           </div>
+          {withPhone < active.length && (
+            <p className="mt-2 text-[13px] text-[#86868b]">{active.length - withPhone} casa(s) sin teléfono: abre la casa y copia su link.</p>
+          )}
         </Card>
 
-        <SectionLabel>Niños</SectionLabel>
+        <SectionLabel>Casas</SectionLabel>
         <div className="mb-3 flex flex-col gap-3 md:flex-row">
           <div className="flex flex-1 items-center gap-2 rounded-[10px] bg-[#767680]/[0.12] px-3 py-2">
             <Search className="h-4 w-4 text-[#86868b]" />
             <input className="w-full bg-transparent text-[17px] placeholder:text-[#86868b] focus:outline-none" placeholder="Buscar" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <div className="md:w-72">
+          <div className="md:w-96">
             <Segmented
               value={filter}
               onChange={setFilter}
               options={[
-                { value: "all", label: "Todos" },
-                { value: "pending", label: "Pendientes" },
-                { value: "done", label: "Canjeados" },
+                { value: "all", label: "Todas" },
+                { value: "uninvited", label: "Sin invitar" },
+                { value: "pending", label: "Por retirar" },
+                { value: "done", label: "Listas" },
               ]}
             />
           </div>
@@ -323,14 +344,28 @@ export default function ValesAdmin() {
           {list.map((p, i) => (
             <div key={p.id}>
               {i > 0 && <Divider />}
-              <button onClick={() => setSelected(p)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[0.03]">
+              <button
+                onClick={() => {
+                  setSelected(p);
+                  setEditing(null);
+                }}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-black/[0.03]"
+              >
                 <div className="min-w-0 flex-1">
-                  <div className={cx("truncate text-[17px]", p.status === "revoked" && "text-[#86868b] line-through")}>{p.name}</div>
-                  <div className="flex items-center gap-1.5 text-[13px] text-[#86868b]">
-                    {p.group && <span>{p.group}</span>}
-                    {p.deviceBound && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <Smartphone className="h-3 w-3" /> abierto
+                  <div className={cx("truncate text-[17px]", p.status === "revoked" && "text-[#86868b] line-through")}>
+                    {houseLabel(p.name)} <span className="text-[15px] text-[#86868b]">· {p.units} {p.units === 1 ? "niño" : "niños"}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[#86868b]">
+                    <span>{p.phone ? formatPhone(p.phone) : "sin teléfono"}</span>
+                    {p.invitedAt && <span className="text-[#0071e3]">invitada</span>}
+                    {p.openedAt && (
+                      <span className="inline-flex items-center gap-0.5 text-[#34a853]">
+                        <Smartphone className="h-3 w-3" /> abrió
+                      </span>
+                    )}
+                    {p.otherDeviceAt && (
+                      <span className="inline-flex items-center gap-0.5 text-[#ff9f0a]">
+                        <AlertTriangle className="h-3 w-3" /> otro teléfono
                       </span>
                     )}
                   </div>
@@ -346,7 +381,7 @@ export default function ValesAdmin() {
                       )}
                     >
                       {x.emoji}
-                      {x.qty > 1 && <span className="ml-0.5 text-[11px] font-semibold tabular-nums text-[#6e6e73]">{x.used}/{x.qty}</span>}
+                      {x.qty > 0 && <span className="ml-0.5 text-[11px] font-semibold tabular-nums text-[#6e6e73]">{x.used}/{x.qty}</span>}
                     </span>
                   ))}
                 </div>
@@ -365,9 +400,9 @@ export default function ValesAdmin() {
                   <div className="flex items-center gap-3 px-4 py-2.5">
                     <span className="text-xl">{a.emoji}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[15px]">{a.participant}</div>
+                      <div className="truncate text-[15px]">{houseLabel(a.participant)}</div>
                       <div className="text-[12px] text-[#86868b]">
-                        {a.method === "self" ? "Celular de la familia" : (a.station ?? "Mesón")} · {a.method === "self" ? "QR del evento" : a.method === "qr" ? "QR del celular" : a.method === "print" ? "Vale impreso" : "Entrega manual"}
+                        {a.method === "self" ? "Link de la casa + QR del mesón" : `${a.station ?? "Mesón"} · ${a.method === "qr" ? "QR del celular" : a.method === "print" ? "Vale impreso" : "Entrega manual"}`}
                       </div>
                     </div>
                     <div className="text-[13px] tabular-nums text-[#86868b]">{timeOf(a.at)}</div>
@@ -386,8 +421,8 @@ export default function ValesAdmin() {
         <p className="mt-2 text-center text-[13px] text-[#86868b]">Con el evento cerrado, el mesón no puede canjear.</p>
       </main>
 
-      {/* Ficha del niño */}
-      <Sheet open={!!selected} onClose={() => setSelected(null)} title={selected?.name ?? ""}>
+      {/* Ficha de la casa */}
+      <Sheet open={!!selected} onClose={() => setSelected(null)} title={selected ? houseLabel(selected.name) : ""}>
         {selected && (
           <>
             <Card className="mb-3 p-4">
@@ -398,24 +433,90 @@ export default function ValesAdmin() {
                     {x.lastAt ? ` · ${timeOf(x.lastAt)}` : ""}
                   </Pill>
                 ))}
-                {selected.status === "revoked" && <Pill tone="red">Anulado</Pill>}
+                {selected.status === "revoked" && <Pill tone="red">Anulada</Pill>}
               </div>
-              <div className="mt-3 text-[13px] text-[#6e6e73]">
-                Código impreso <span className="font-mono font-semibold tracking-wider text-[#1d1d1f]">{formatPrintCode(selected.printCode)}</span>
-                {" · "}
-                {selected.deviceBound ? `Abierto en un teléfono desde las ${timeOf(selected.deviceBoundAt)}` : "Aún no se abre en ningún teléfono"}
+              <div className="mt-3 space-y-1 text-[13px] leading-snug text-[#6e6e73]">
+                <div>
+                  {selected.units} {selected.units === 1 ? "niño" : "niños"} · {selected.phone ? formatPhone(selected.phone) : "sin teléfono"}
+                </div>
+                <div>
+                  {selected.invitedAt ? `Invitada a las ${timeOf(selected.invitedAt)}` : "Aún sin invitar"} ·{" "}
+                  {selected.openedAt ? `abrió el link a las ${timeOf(selected.openedAt)}` : "aún no abre el link"}
+                </div>
+                <div>
+                  Código impreso <span className="font-mono font-semibold tracking-wider text-[#1d1d1f]">{formatPrintCode(selected.printCode)}</span>
+                </div>
               </div>
+              {selected.otherDeviceAt && (
+                <div className="mt-3 flex items-start gap-2 rounded-[12px] bg-[#ff9f0a]/12 px-3 py-2 text-[13px] leading-snug text-[#9a5b00]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  Otro teléfono intentó usar este link a las {timeOf(selected.otherDeviceAt)} y no pudo canjear. Si la familia cambió de celular, libera el teléfono.
+                </div>
+              )}
             </Card>
             <Card className="mb-3 overflow-hidden">
-              <a href={`https://wa.me/?text=${encodeURIComponent(whatsappText(event.name, selected))}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3 text-[17px] active:bg-black/[0.04]">
-                <MessageCircle className="h-5 w-5 text-[#34c759]" /> Enviar por WhatsApp
+              <a
+                href={selected.phone ? whatsappTo(selected.phone, inviteText(data, selected)) : `https://wa.me/?text=${encodeURIComponent(inviteText(data, selected))}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => act("invited", `participants/${selected.id}/invited`)}
+                className="flex items-center gap-3 px-4 py-3 text-[17px] active:bg-black/[0.04]"
+              >
+                <MessageCircle className="h-5 w-5 text-[#34c759]" />
+                <span className="flex-1">{selected.invitedAt ? "Enviar de nuevo por WhatsApp" : "Invitar por WhatsApp"}</span>
+                {selected.phone && <span className="text-[13px] text-[#86868b]">{formatPhone(selected.phone)}</span>}
               </a>
               <Divider />
               <div className="flex items-center gap-3 px-4 py-2.5">
                 <Link2 className="h-5 w-5 text-[#0071e3]" />
-                <span className="flex-1 text-[17px]">Link del vale</span>
-                <CopyButton text={valeLink(selected.token)} />
+                <span className="flex-1 text-[17px]">Link personal</span>
+                <CopyButton text={houseLink(selected.token)} />
               </div>
+            </Card>
+            <Card className="mb-3 overflow-hidden">
+              {editing ? (
+                <div className="p-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 text-[17px]">Niños</div>
+                    <Stepper label="Niños" value={editing.units} min={1} max={30} onChange={(n) => setEditing({ ...editing, units: n })} />
+                  </div>
+                  <label className="mt-3 block text-[13px] text-[#6e6e73]">
+                    Teléfono WhatsApp
+                    <input
+                      className={cx(inputClass, "mt-1")}
+                      inputMode="tel"
+                      placeholder="+56 9 1234 5678"
+                      value={editing.phone}
+                      onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
+                    />
+                  </label>
+                  {editing.phone.trim() && !normalizePhone(editing.phone) && (
+                    <p className="mt-1 text-[13px] text-[#ff3b30]">Ese teléfono no parece válido.</p>
+                  )}
+                  <div className="mt-3 flex gap-2">
+                    <Button
+                      size="sm"
+                      loading={busy === "edit"}
+                      disabled={!!editing.phone.trim() && !normalizePhone(editing.phone)}
+                      onClick={async () => {
+                        await act("edit", `participants/${selected.id}/edit`, { units: editing.units, phone: editing.phone.trim() || null });
+                        setEditing(null);
+                      }}
+                    >
+                      Guardar
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>
+                      Cancelar
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <RowButton
+                  icon={<Pencil className="h-5 w-5" />}
+                  label="Editar niños y teléfono"
+                  onClick={() => setEditing({ units: selected.units, phone: selected.phone ? formatPhone(selected.phone) : "" })}
+                />
+              )}
             </Card>
             <Card className="overflow-hidden">
               {selected.deviceBound && (
@@ -426,18 +527,66 @@ export default function ValesAdmin() {
               )}
               <RowButton
                 icon={<RefreshCw className={cx("h-5 w-5", busy === "reissue" && "animate-spin")} />}
-                label="Reemitir vale"
-                detail="anula link y código anteriores"
-                onClick={() => confirm(`¿Reemitir el vale de ${selected.name}? El link y el código impreso anteriores dejan de servir. Lo ya canjeado se mantiene.`) && act("reissue", `participants/${selected.id}/reissue`)}
+                label="Generar link nuevo"
+                detail="el anterior deja de servir"
+                onClick={() =>
+                  confirm(`¿Generar un link nuevo para ${houseLabel(selected.name)}? El link anterior y el código impreso dejan de servir. Lo ya retirado se mantiene. Luego mándale el nuevo por WhatsApp.`) &&
+                  act("reissue", `participants/${selected.id}/reissue`)
+                }
               />
               <Divider />
               {selected.status === "active" ? (
-                <RowButton tone="danger" icon={<X className="h-5 w-5" />} label="Anular vale" onClick={() => confirm(`¿Anular el vale de ${selected.name}?`) && act("revoke", `participants/${selected.id}/revoke`)} />
+                <RowButton tone="danger" icon={<X className="h-5 w-5" />} label="Anular casa" onClick={() => confirm(`¿Anular ${houseLabel(selected.name)}? Su link deja de canjear.`) && act("revoke", `participants/${selected.id}/revoke`)} />
               ) : (
-                <RowButton icon={<RefreshCw className="h-5 w-5" />} label="Reactivar vale" onClick={() => act("restore", `participants/${selected.id}/restore`)} />
+                <RowButton icon={<RefreshCw className="h-5 w-5" />} label="Reactivar casa" onClick={() => act("restore", `participants/${selected.id}/restore`)} />
               )}
             </Card>
           </>
+        )}
+      </Sheet>
+
+      {/* Invitar casa por casa */}
+      <Sheet open={sheet === "invite"} onClose={() => setSheet(null)} title="Invitar por WhatsApp">
+        {nextInvite ? (
+          <>
+            <p className="mb-3 px-1 text-[15px] leading-snug text-[#6e6e73]">
+              Se abre tu WhatsApp con el chat de cada casa y el mensaje escrito; solo tocas enviar y vuelves aquí para la siguiente. Quedan {toInvite.length}.
+            </p>
+            <Card className="p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="text-[22px] font-bold tracking-tight">{houseLabel(nextInvite.name)}</div>
+                <div className="text-[15px] text-[#6e6e73]">{formatPhone(nextInvite.phone)}</div>
+              </div>
+              <pre className="mt-3 whitespace-pre-wrap rounded-[14px] bg-black/[0.03] p-3 font-sans text-[14px] leading-snug text-[#3a3a3c]">{inviteText(data, nextInvite)}</pre>
+              <a
+                href={whatsappTo(nextInvite.phone!, inviteText(data, nextInvite))}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => act("invited", `participants/${nextInvite.id}/invited`)}
+                className="mt-4 flex h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#25d366] text-[17px] font-semibold text-white active:opacity-80"
+              >
+                <MessageCircle className="h-5 w-5" /> Abrir WhatsApp de {houseLabel(nextInvite.name)}
+              </a>
+              <Button size="lg" variant="plain" className="mt-1 w-full" onClick={() => setSkipped((s) => new Set(s).add(nextInvite.id))}>
+                Saltar esta casa
+              </Button>
+            </Card>
+          </>
+        ) : (
+          <Card className="p-5 text-center">
+            <div className="text-[40px]">🎉</div>
+            <div className="mt-2 text-[19px] font-semibold">No quedan casas por invitar</div>
+            <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
+              {withPhone < active.length
+                ? `${active.length - withPhone} casa(s) no tienen teléfono: ábrelas en la lista para copiar su link o agregarles uno.`
+                : "Para reenviar a una casa, ábrela en la lista."}
+            </p>
+            {skipped.size > 0 && (
+              <Button size="sm" variant="secondary" className="mt-3" onClick={() => setSkipped(new Set())}>
+                Ver las {skipped.size} que salté
+              </Button>
+            )}
+          </Card>
         )}
       </Sheet>
 
@@ -451,23 +600,22 @@ export default function ValesAdmin() {
         }}
         title="¡Evento creado! 🎉"
       >
-        {shareLink && (
-          <Card className="mb-3 p-4">
-            <div className="text-[17px] font-semibold">Avísales a los papás</div>
-            <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
-              Abre WhatsApp con el mensaje y el link listos; tú eliges el grupo del curso o a cada papá.
-            </p>
-            <div className="mt-3">
-              <WhatsAppButton size="sm" text={shareText} />
-            </div>
-          </Card>
-        )}
+        <Card className="mb-3 p-4">
+          <div className="text-[17px] font-semibold">Invita a las casas</div>
+          <p className="mt-1 text-[15px] leading-snug text-[#6e6e73]">
+            Se abre tu WhatsApp con el chat de cada casa y su link personal escrito. Tú solo tocas enviar.
+          </p>
+          <Button size="sm" variant="success" className="mt-3" onClick={() => setSheet("invite")}>
+            <MessageCircle className="h-4 w-4" /> Empezar a invitar
+          </Button>
+        </Card>
         <Card className="p-4">
           <div className="text-[17px] font-semibold">Siguientes pasos</div>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[15px] leading-snug text-[#3a3a3c]">
-            <li>Imprime el afiche con el QR y ponlo en el mesón. El evento queda guardado en Mis eventos.</li>
-            <li>Cada papá lo escanea, elige a su hijo y muestra la pantalla verde a quien entrega.</li>
-            <li>Aquí ves en vivo cuántos quedan. Si alguien no tiene celular, el mesón lo entrega por nombre.</li>
+            <li>Manda a cada casa su link personal por WhatsApp.</li>
+            <li>Imprime el afiche con el QR y ponlo en el mesón.</li>
+            <li>En el mesón, cada papá abre su link, escanea el QR, elige cuántos retira y muestra la pantalla verde.</li>
+            <li>Aquí ves en vivo qué casas retiraron y cuántos quedan.</li>
           </ol>
         </Card>
       </Sheet>
@@ -501,35 +649,44 @@ export default function ValesAdmin() {
       </Sheet>
 
       {/* Agregar */}
-      <Sheet open={sheet === "add"} onClose={() => setSheet(null)} title="Agregar niños">
+      <Sheet open={sheet === "add"} onClose={() => setSheet(null)} title="Agregar casas">
+        <p className="mb-2 px-1 text-[13px] leading-snug text-[#6e6e73]">Una casa por línea: casa, cantidad de niños y teléfono.</p>
         <Card className="p-1">
           <textarea
             rows={8}
             autoFocus
-            className="w-full rounded-[20px] bg-transparent px-4 py-3 text-[17px] placeholder:text-[#c7c7cc] focus:outline-none"
-            placeholder={"Un nombre por línea\nCamila Soto, 2°B"}
+            className="w-full rounded-[20px] bg-transparent px-4 py-3 font-mono text-[15px] placeholder:text-[#c7c7cc] focus:outline-none"
+            placeholder={"1B 3 +56 9 1234 5678\n2 4 9 8765 4321"}
             value={addText}
             onChange={(e) => setAddText(e.target.value)}
           />
         </Card>
-        <Button
-          size="lg"
-          className="mt-3 w-full"
-          loading={busy === "add"}
-          disabled={!addText.trim()}
-          onClick={async () => {
-            const participants = addText
-              .split(/\r?\n/)
-              .map((l) => l.split(/[\t;,]/))
-              .filter(([n]) => n?.trim())
-              .map(([n, g]) => ({ name: n.trim(), group: g?.trim() || null }));
-            await act("add", "participants", { participants });
-            setAddText("");
-            setSheet(null);
-          }}
-        >
-          Agregar
-        </Button>
+        {(() => {
+          const parsed = parseHouses(addText);
+          return (
+            <>
+              {parsed.houses.length > 0 && (
+                <p className="mt-2 px-1 text-[13px] text-[#6e6e73]">
+                  {parsed.houses.length} casa(s) · {parsed.houses.reduce((n, h) => n + h.units, 0)} niños
+                  {parsed.badPhones.length ? ` · ${parsed.badPhones.length} teléfono(s) no válidos, quedan sin WhatsApp` : ""}
+                </p>
+              )}
+              <Button
+                size="lg"
+                className="mt-3 w-full"
+                loading={busy === "add"}
+                disabled={!parsed.houses.length}
+                onClick={async () => {
+                  await act("add", "participants", { participants: parsed.houses });
+                  setAddText("");
+                  setSheet(null);
+                }}
+              >
+                Agregar
+              </Button>
+            </>
+          );
+        })()}
       </Sheet>
     </Screen>
   );

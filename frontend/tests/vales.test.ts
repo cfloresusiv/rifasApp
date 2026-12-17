@@ -241,77 +241,120 @@ test("agregar participantes después", async () => {
   assert.equal(new Set(o.participants.map((p: any) => p.printCode)).size, 5);
 });
 
-test("QR único del evento: el papá elige a su hijo y canjea una sola vez", async () => {
-  const { env, overview } = await setup();
-  const code = overview.event.publicCode as string;
-  assert.ok(code && code.length >= 10);
+async function setupCasas() {
+  const env: Env = { DB: createTestDb() };
+  const session = await loginAs(env);
+  const created = await call(env, "POST", "events", {
+    headers: session,
+    body: {
+      name: "Navidad condominio",
+      products: [{ name: "Helado", emoji: "🍦", qty: 1 }],
+      participants: [
+        { name: "Casa 1B", units: 3, phone: "9 1234 5678" },
+        { name: "Casa 2", units: 4, phone: "+56 9 8765 4321" },
+        "Casa 3 2",
+      ],
+    },
+  });
+  assert.equal(created.status, 201);
+  const id = created.data.event.id as string;
+  const overview = (await call(env, "GET", `events/${id}`, { headers: session })).data;
+  const house = (name: string) => overview.participants.find((p: any) => p.name === name);
+  return { env, id, session, overview, house, helado: overview.products[0].id as string, code: overview.event.publicCode as string };
+}
+
+test("casas: cada casa tiene tantos vales como niños y su teléfono queda normalizado", async () => {
+  const { overview, house } = await setupCasas();
+  assert.equal(house("Casa 1B").units, 3);
+  assert.equal(house("Casa 1B").phone, "56912345678");
+  assert.equal(house("Casa 2").phone, "56987654321");
+  assert.equal(house("Casa 3").units, 2, "acepta líneas tipo 'Casa 3 2'");
+  assert.equal(house("Casa 3").phone, null);
+  assert.equal(overview.stats.participants, 3);
+  assert.equal(overview.stats.kids, 9);
+  assert.equal(overview.stats.products[0].total, 9);
+});
+
+test("link de la casa: amarrado al primer teléfono, exige el QR del mesón y no pasa del tope", async () => {
+  const { env, id, session, house, helado, code } = await setupCasas();
+  const casa = house("Casa 1B");
   const phoneA = { "X-Device": "A".repeat(24) };
   const phoneB = { "X-Device": "B".repeat(24) };
-  const helado = overview.products.find((p: any) => p.name === "Helado").id;
-  const sofia = overview.participants.find((p: any) => p.name === "Sofía Pérez").id;
-  const tomas = overview.participants.find((p: any) => p.name === "Tomás Rojas").id;
 
-  const info = await call(env, "GET", `c/${code}`, { headers: phoneA });
+  const info = await call(env, "GET", `h/${casa.token}`, { headers: phoneA });
   assert.equal(info.status, 200);
-  assert.equal(info.data.participants.length, 3);
-  assert.equal(info.data.participants[0].token, undefined, "no expone tokens ni códigos");
-  assert.deepEqual(info.data.mine, []);
+  assert.equal(info.data.house.units, 3);
+  assert.equal(info.data.products[0].remaining, 3);
 
-  const ok = await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: sofia, productId: helado } });
-  assert.equal(ok.data.result, "ok");
-  assert.equal(ok.data.participant.name, "Sofía Pérez");
-  assert.equal(ok.data.remaining, 0);
+  // Otro teléfono abre el mismo link: no puede canjear y el organizador lo ve.
+  assert.equal((await call(env, "GET", `h/${casa.token}`, { headers: phoneB })).status, 423);
+  const locked = await call(env, "POST", `h/${casa.token}/claim`, { headers: phoneB, body: { code, productId: helado } });
+  assert.equal(locked.data.result, "locked");
+  const ov = (await call(env, "GET", `events/${id}`, { headers: session })).data;
+  const seen = ov.participants.find((p: any) => p.id === casa.id);
+  assert.ok(seen.openedAt && seen.otherDeviceAt);
 
-  // Otro teléfono intenta lo mismo: ya canjeado.
-  const again = await call(env, "POST", `c/${code}/claim`, { headers: phoneB, body: { participantId: sofia, productId: helado } });
-  assert.equal(again.data.result, "already");
-  assert.ok(again.data.lastAt);
+  // Sin el QR del mesón (o con otro) no canjea.
+  assert.equal((await call(env, "POST", `h/${casa.token}/claim`, { headers: phoneA, body: { code: "OTRO123456", productId: helado } })).data.result, "wrong_qr");
 
-  // El mismo teléfono sí puede canjear por otro hijo.
-  const other = await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: tomas, productId: helado } });
-  assert.equal(other.data.result, "ok");
-  assert.equal(info.data.perDevice, 4);
+  const two = await call(env, "POST", `h/${casa.token}/claim`, {
+    headers: phoneA,
+    body: { code: `https://canjea-usiv.pages.dev/c/${code}`, productId: helado, count: 2 },
+  });
+  assert.equal(two.data.result, "ok");
+  assert.equal(two.data.count, 2);
+  assert.equal(two.data.remaining, 1);
+  const rest = await call(env, "POST", `h/${casa.token}/claim`, { headers: phoneA, body: { code, productId: helado, count: 5 } });
+  assert.equal(rest.data.count, 1, "nunca pasa de los vales de la casa");
+  assert.equal(rest.data.remaining, 0);
+  assert.equal((await call(env, "POST", `h/${casa.token}/claim`, { headers: phoneA, body: { code, productId: helado } })).data.result, "already");
 
-  // Sí puede pedir el 2.º dulce de su propia hija.
-  const dulce = overview.products.find((p: any) => p.name === "Dulce").id;
-  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: sofia, productId: dulce } })).data.result, "ok");
-  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: sofia, productId: dulce } })).data.result, "ok");
-  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phoneA, body: { participantId: sofia, productId: dulce } })).data.result, "already");
+  // Los vales de otra casa no se tocan.
+  const casa2 = house("Casa 2");
+  const other = await call(env, "GET", `h/${casa2.token}`, { headers: phoneA });
+  assert.equal(other.data.products[0].remaining, 4);
 
-  const after = await call(env, "GET", `c/${code}`, { headers: phoneA });
-  assert.equal(after.data.mine.length, 4);
-  assert.equal(after.data.participants.find((p: any) => p.id === sofia).used[helado], 1);
-  assert.equal(after.data.stats.products.find((p: any) => p.id === helado).delivered, 2);
+  // El organizador libera el link (cambio de teléfono).
+  await call(env, "POST", `events/${id}/participants/${casa.id}/unbind`, { headers: session });
+  assert.equal((await call(env, "GET", `h/${casa.token}`, { headers: phoneB })).status, 200);
+  assert.equal((await call(env, "GET", "h/noexiste")).status, 404);
 });
 
-test("QR único: sin teléfono identificado, evento cerrado o código falso", async () => {
-  const { env, id, admin, overview } = await setup();
-  const code = overview.event.publicCode as string;
-  const helado = overview.products[0].id;
-  const sofia = overview.participants[0].id;
-  assert.equal((await call(env, "POST", `c/${code}/claim`, { body: { participantId: sofia, productId: helado } })).status, 400);
+test("QR del afiche: no deja elegir casa ni expone la lista", async () => {
+  const { env, house, helado, code } = await setupCasas();
+  const info = await call(env, "GET", `c/${code}`);
+  assert.equal(info.status, 200);
+  assert.equal(info.data.participants, undefined);
+  const r = await call(env, "POST", `c/${code}/claim`, {
+    headers: { "X-Device": "C".repeat(24) },
+    body: { participantId: house("Casa 3").id, productId: helado },
+  });
+  assert.equal(r.data.result, "use_link");
   assert.equal((await call(env, "GET", "c/NOEXISTE1234")).status, 404);
-  await call(env, "POST", `events/${id}/status`, { headers: admin, body: { status: "closed" } });
-  const closed = await call(env, "POST", `c/${code}/claim`, { headers: { "X-Device": "C".repeat(24) }, body: { participantId: sofia, productId: helado } });
-  assert.equal(closed.data.result, "closed");
 });
 
-test("tope de niños por teléfono configurable por evento", async () => {
-  const { env, id, session, overview } = await setup({ perDeviceLimit: 1 });
-  assert.equal(overview.event.perDeviceLimit, 1);
-  const code = overview.event.publicCode as string;
-  const phone = { "X-Device": "D".repeat(24) };
-  const helado = overview.products[0].id;
-  const [k1, k2] = overview.participants.map((p: any) => p.id);
-  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phone, body: { participantId: k1, productId: helado } })).data.result, "ok");
-  const limited = await call(env, "POST", `c/${code}/claim`, { headers: phone, body: { participantId: k2, productId: helado } });
-  assert.equal(limited.data.result, "device_limit");
-  assert.equal(limited.data.limit, 1);
-  // El organizador lo sube a 2 desde su panel (con sesión, sin llave).
+test("organizador: corrige niños y teléfono, marca invitada y el tope cambia", async () => {
+  const { env, id, session, house, helado, code } = await setupCasas();
+  const casa = house("Casa 3");
+  const bad = await call(env, "POST", `events/${id}/participants/${casa.id}/edit`, { headers: session, body: { units: 1, phone: "123" } });
+  assert.equal(bad.status, 422);
+  const ok = await call(env, "POST", `events/${id}/participants/${casa.id}/edit`, { headers: session, body: { units: 1, phone: "912345670" } });
+  assert.equal(ok.data.phone, "56912345670");
+  await call(env, "POST", `events/${id}/participants/${casa.id}/invited`, { headers: session });
+  const ov = (await call(env, "GET", `events/${id}`, { headers: session })).data;
+  assert.ok(ov.participants.find((p: any) => p.id === casa.id).invitedAt);
+  const phone = { "X-Device": "E".repeat(24) };
+  const r = await call(env, "POST", `h/${casa.token}/claim`, { headers: phone, body: { code, productId: helado, count: 2 } });
+  assert.equal(r.data.count, 1);
+  // Un organizador cualquiera sin sesión no puede editar.
+  assert.equal((await call(env, "POST", `events/${id}/participants/${casa.id}/edit`, { body: { units: 9 } })).status, 401);
+});
+
+test("tope de casas por teléfono se configura por evento", async () => {
+  const { env, id, session, overview } = await setup({ perDeviceLimit: 3 });
+  assert.equal(overview.event.perDeviceLimit, 3);
   const s = await call(env, "POST", `events/${id}/settings`, { headers: session, body: { perDeviceLimit: 2 } });
   assert.equal(s.data.perDeviceLimit, 2);
-  assert.equal((await call(env, "POST", `c/${code}/claim`, { headers: phone, body: { participantId: k2, productId: helado } })).data.result, "ok");
-  assert.equal((await call(env, "GET", `c/${code}`, { headers: phone })).data.perDevice, 2);
 });
 
 test("ingreso: contraseña, bloqueo por intentos, sesión y salida", async () => {
