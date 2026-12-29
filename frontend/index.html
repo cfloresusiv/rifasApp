@@ -1,24 +1,209 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-CL">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Canjea USIV</title>
-    <script type="module">
-      if (import.meta.hot?.on) {
-        import.meta.hot.on('vite:error', (error) => {
-          if (error.err) {
-            console.error(
-              [error.err.message, error.err.frame].filter(Boolean).join('\n'),
-            )
+    <title>Canjea USIV: vales digitales con QR para eventos</title>
+    <meta name="description" content="Entrega helados, regalos o colaciones sin repetir: cada familia recibe su link por WhatsApp y canjea con el QR del mesón. Para cursos, condominios y fiestas." />
+    <link rel="canonical" href="__SITE_URL__/" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_CL" />
+    <meta property="og:site_name" content="Canjea USIV" />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:title" content="Canjea USIV: vales que no se repiten" />
+    <meta property="og:description" content="Un link por familia en WhatsApp y un QR en el mesón. Para fiestas de curso, condominios y eventos." />
+    <meta property="og:image" content="__SITE_URL__/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Canjea USIV: pantalla verde de canje en un celular" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Canjea USIV: vales que no se repiten" />
+    <meta name="twitter:description" content="Un link por familia en WhatsApp y un QR en el mesón. Para fiestas de curso, condominios y eventos." />
+    <meta name="twitter:image" content="__SITE_URL__/og.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://usiv.cl/#org",
+            "name": "USIV",
+            "url": "https://usiv.cl"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "__SITE_URL__/#web",
+            "url": "__SITE_URL__/",
+            "name": "Canjea USIV",
+            "inLanguage": "es-CL",
+            "publisher": { "@id": "https://usiv.cl/#org" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Canjea USIV",
+            "url": "__SITE_URL__/",
+            "image": "__SITE_URL__/og.png",
+            "description": "Vales digitales con QR para entregar helados, regalos o colaciones en fiestas de curso, condominios y eventos, sin entregas repetidas.",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "es-CL",
+            "areaServed": "CL",
+            "creator": { "@id": "https://usiv.cl/#org" },
+            "publisher": { "@id": "https://usiv.cl/#org" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              { "@type": "Question", "name": "¿Las familias tienen que descargar una app?", "acceptedAnswer": { "@type": "Answer", "text": "No. Cada familia abre su link personal desde WhatsApp y escanea el QR del mesón con la cámara del celular. No hay que registrarse." } },
+              { "@type": "Question", "name": "¿Cómo evita que alguien retire dos veces?", "acceptedAnswer": { "@type": "Answer", "text": "Cada casa tiene un tope de vales y un link que funciona en un solo teléfono. El QR del mesón confirma que la familia está en el evento y una captura de pantalla no sirve." } },
+              { "@type": "Question", "name": "¿Qué se puede entregar?", "acceptedAnswer": { "@type": "Answer", "text": "Lo que el organizador configure: helados, dulces, jugos, completos, colaciones o regalos, con la cantidad por niño que se defina." } },
+              { "@type": "Question", "name": "¿Sirve para condominios y cursos?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. Se carga cada casa o familia con cuántos niños tiene y su WhatsApp, y Canjea USIV prepara un link para cada una." } },
+              { "@type": "Question", "name": "¿Cómo empiezo?", "acceptedAnswer": { "@type": "Answer", "text": "El acceso para organizadores es con invitación de USIV. Con tu usuario y contraseña creas el evento en un minuto." } }
+            ]
           }
-        })
+        ]
       }
     </script>
+    <link rel="stylesheet" href="/src/index.css" />
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="vales bg-[#f5f5f7] text-[#1d1d1f] antialiased">
+    <header class="sticky top-0 z-30 border-b border-black/5 bg-[#f5f5f7]/80 backdrop-blur-xl backdrop-saturate-150">
+      <nav class="mx-auto flex h-12 max-w-5xl items-center gap-2 px-5" aria-label="Principal">
+        <a href="/" class="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <img src="/favicon.svg" alt="" width="22" height="22" class="rounded-[6px]" />
+          Canjea <span class="font-normal text-[#6e6e73]">USIV</span>
+        </a>
+        <a href="/vales/ingresar" class="ml-auto text-[15px] text-[#0071e3] hover:underline">Ingresar</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="mx-auto max-w-3xl px-5 pb-16 pt-14 text-center md:pt-20">
+        <img src="/favicon.svg" alt="" width="80" height="80" class="mx-auto mb-6 rounded-[22px] shadow-lg shadow-[#ff375f]/20" />
+        <h1 class="text-balance text-[40px] font-bold leading-[1.05] tracking-tight md:text-[60px]">Vales que no se repiten.</h1>
+        <p class="mx-auto mt-5 max-w-xl text-pretty text-[19px] leading-snug text-[#6e6e73] md:text-[21px]">
+          Vales digitales con QR para fiestas de curso, condominios y eventos. Un helado por niño, un regalo por familia, sin papeles perdidos ni dobles entregas.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <a href="/vales/nuevo" class="inline-flex h-[52px] items-center rounded-full bg-[#0071e3] px-7 text-[17px] font-medium text-white transition hover:bg-[#0077ed] active:scale-[0.98]">Crear un evento</a>
+          <a href="#como-funciona" class="inline-flex h-[52px] items-center rounded-full px-5 text-[17px] text-[#0071e3] hover:bg-[#0071e3]/5">Cómo funciona</a>
+        </div>
+        <p class="mt-3 text-[13px] text-[#6e6e73]">Las familias no descargan nada: abren su link y escanean el QR del mesón.</p>
+      </section>
+
+      <section id="como-funciona" class="mx-auto max-w-5xl scroll-mt-16 px-5 pb-16" aria-labelledby="t-pasos">
+        <h2 id="t-pasos" class="text-center text-[32px] font-bold tracking-tight md:text-[40px]">Cómo funciona</h2>
+        <p class="mx-auto mt-2 max-w-xl text-center text-[17px] text-[#6e6e73]">Tres pasos, desde tu celular.</p>
+        <ol class="mt-10 grid gap-3 md:grid-cols-3">
+          <li class="rounded-[22px] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#0071e3]/10 text-[15px] font-semibold text-[#0066cc]">1</div>
+            <h3 class="mt-4 text-[19px] font-semibold tracking-tight">Carga las casas</h3>
+            <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Escribe cada casa o familia con cuántos niños tiene y su WhatsApp. Eliges qué se entrega y cuánto por niño.</p>
+          </li>
+          <li class="rounded-[22px] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#0071e3]/10 text-[15px] font-semibold text-[#0066cc]">2</div>
+            <h3 class="mt-4 text-[19px] font-semibold tracking-tight">Envía los links</h3>
+            <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Canjea USIV abre tu WhatsApp casa por casa con el link personal de cada familia, listo para enviar.</p>
+          </li>
+          <li class="rounded-[22px] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#0071e3]/10 text-[15px] font-semibold text-[#0066cc]">3</div>
+            <h3 class="mt-4 text-[19px] font-semibold tracking-tight">Canjean en el mesón</h3>
+            <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">La familia abre su link, escanea el QR del afiche y elige cuántos retira. Aparece una pantalla verde y listo.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="bg-white py-16" aria-labelledby="t-para">
+        <div class="mx-auto max-w-5xl px-5">
+          <h2 id="t-para" class="text-center text-[32px] font-bold tracking-tight md:text-[40px]">Para quién es</h2>
+          <ul class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <li class="rounded-[22px] bg-[#f5f5f7] p-6">
+              <div class="text-[32px]" aria-hidden="true">🎒</div>
+              <h3 class="mt-3 text-[17px] font-semibold">Cursos y colegios</h3>
+              <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Fiesta de fin de año, Día del Niño o convivencias del curso.</p>
+            </li>
+            <li class="rounded-[22px] bg-[#f5f5f7] p-6">
+              <div class="text-[32px]" aria-hidden="true">🏘️</div>
+              <h3 class="mt-3 text-[17px] font-semibold">Condominios</h3>
+              <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Navidad, Halloween o fiestas de la comunidad, casa por casa.</p>
+            </li>
+            <li class="rounded-[22px] bg-[#f5f5f7] p-6">
+              <div class="text-[32px]" aria-hidden="true">🎉</div>
+              <h3 class="mt-3 text-[17px] font-semibold">Fiestas y cumpleaños</h3>
+              <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Un helado o una sorpresa por invitado, sin filas ni discusiones.</p>
+            </li>
+            <li class="rounded-[22px] bg-[#f5f5f7] p-6">
+              <div class="text-[32px]" aria-hidden="true">🏢</div>
+              <h3 class="mt-3 text-[17px] font-semibold">Empresas y eventos</h3>
+              <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Colaciones, regalos para hijos de trabajadores o entregas con cupo.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="mx-auto max-w-5xl px-5 py-16" aria-labelledby="t-por-que">
+        <h2 id="t-por-que" class="text-center text-[32px] font-bold tracking-tight md:text-[40px]">Sin trampas, sin papeles</h2>
+        <div class="mt-10 grid gap-3 md:grid-cols-3">
+          <div class="rounded-[22px] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <h3 class="text-[17px] font-semibold">Cada casa retira lo suyo</h3>
+            <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">Un tope de vales por casa y un link que funciona en un solo teléfono.</p>
+          </div>
+          <div class="rounded-[22px] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <h3 class="text-[17px] font-semibold">Hay que estar ahí</h3>
+            <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">El QR del mesón confirma que la familia llegó, y una captura de pantalla no sirve.</p>
+          </div>
+          <div class="rounded-[22px] bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <h3 class="text-[17px] font-semibold">Todo en vivo</h3>
+            <p class="mt-1 text-[15px] leading-snug text-[#6e6e73]">El panel muestra quién ya retiró y cuánto queda, mientras la fiesta sigue.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white py-16" aria-labelledby="t-faq">
+        <div class="mx-auto max-w-3xl px-5">
+          <h2 id="t-faq" class="text-center text-[32px] font-bold tracking-tight md:text-[40px]">Preguntas frecuentes</h2>
+          <div class="mt-8 divide-y divide-black/[0.08] rounded-[22px] bg-[#f5f5f7]">
+            <details class="px-6 py-4">
+              <summary class="cursor-pointer text-[17px] font-medium">¿Las familias tienen que descargar una app?</summary>
+              <p class="mt-2 text-[15px] leading-snug text-[#6e6e73]">No. Cada familia abre su link personal desde WhatsApp y escanea el QR del mesón con la cámara del celular. No hay que registrarse.</p>
+            </details>
+            <details class="px-6 py-4">
+              <summary class="cursor-pointer text-[17px] font-medium">¿Cómo evita que alguien retire dos veces?</summary>
+              <p class="mt-2 text-[15px] leading-snug text-[#6e6e73]">Cada casa tiene un tope de vales y un link que funciona en un solo teléfono. El QR del mesón confirma que la familia está en el evento y una captura de pantalla no sirve.</p>
+            </details>
+            <details class="px-6 py-4">
+              <summary class="cursor-pointer text-[17px] font-medium">¿Qué se puede entregar?</summary>
+              <p class="mt-2 text-[15px] leading-snug text-[#6e6e73]">Lo que el organizador configure: helados, dulces, jugos, completos, colaciones o regalos, con la cantidad por niño que se defina.</p>
+            </details>
+            <details class="px-6 py-4">
+              <summary class="cursor-pointer text-[17px] font-medium">¿Sirve para condominios y cursos?</summary>
+              <p class="mt-2 text-[15px] leading-snug text-[#6e6e73]">Sí. Se carga cada casa o familia con cuántos niños tiene y su WhatsApp, y Canjea USIV prepara un link para cada una.</p>
+            </details>
+            <details class="px-6 py-4">
+              <summary class="cursor-pointer text-[17px] font-medium">¿Cómo empiezo?</summary>
+              <p class="mt-2 text-[15px] leading-snug text-[#6e6e73]">El acceso para organizadores es con invitación de USIV. Con tu usuario y contraseña creas el evento en un minuto.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="mx-auto max-w-3xl px-5 py-20 text-center">
+        <h2 class="text-balance text-[32px] font-bold tracking-tight md:text-[40px]">Tu próxima fiesta, sin dobles entregas.</h2>
+        <a href="/vales/nuevo" class="mt-7 inline-flex h-[52px] items-center rounded-full bg-[#0071e3] px-7 text-[17px] font-medium text-white transition hover:bg-[#0077ed] active:scale-[0.98]">Crear un evento</a>
+        <p class="mt-3 text-[13px] text-[#6e6e73]">¿Ya tienes cuenta? <a href="/vales/ingresar" class="text-[#0066cc] underline">Ingresa aquí</a>.</p>
+      </section>
+    </main>
+
+    <footer class="py-8 text-center">
+      <a href="https://usiv.cl" rel="noopener" class="inline-flex items-center gap-1.5 text-[12px] text-[#6e6e73] transition hover:text-[#1d1d1f]">
+        Desarrollado por <span class="font-semibold tracking-[0.18em] text-[#1d1d1f]">USIV</span>
+      </a>
+    </footer>
   </body>
 </html>

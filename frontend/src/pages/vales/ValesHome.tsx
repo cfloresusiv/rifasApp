@@ -1,73 +1,18 @@
-import { ChevronRight, LogIn, Plus, ScanLine, Settings, ShieldCheck, Smartphone } from "lucide-react";
+import { ChevronRight, Plus, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { valesApi } from "@/vales/api";
-import { useSession, type ValesUser } from "@/vales/session";
+import { loginPath, useSession, type ValesUser } from "@/vales/session";
 import { Card, Divider, NavBar, Pill, Screen, Spinner, dateLabel } from "@/vales/ui";
 
 type MyEvent = { id: string; name: string; type: string | null; eventDate: string | null; status: string; createdAt: string; owner: string | null; kids: number; delivered: number };
-
-const steps = [
-  {
-    icon: <ScanLine className="h-5 w-5" />,
-    title: "Un link por casa",
-    body: "Cargas las casas con cuántos niños tienen y su WhatsApp. Cada una recibe su link personal desde tu WhatsApp.",
-  },
-  {
-    icon: <Smartphone className="h-5 w-5" />,
-    title: "Un QR en el mesón",
-    body: "El papá abre su link, escanea el afiche y elige cuántos retira. Aparece una pantalla verde animada.",
-  },
-  {
-    icon: <ShieldCheck className="h-5 w-5" />,
-    title: "Sin trampas",
-    body: "Cada casa retira solo sus vales, el link funciona en un solo teléfono y una captura no sirve.",
-  },
-];
 
 export default function ValesHome() {
   const { user, loading } = useSession();
   if (loading) return <Screen><NavBar /><Spinner /></Screen>;
   if (user) return <Dashboard user={user} />;
-  return (
-    <Screen>
-      <NavBar />
-      <main className="mx-auto max-w-3xl px-5 pb-20 pt-10">
-        <div className="text-center">
-          <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] bg-gradient-to-br from-[#ff9f0a] via-[#ff375f] to-[#bf5af2] text-4xl shadow-lg shadow-[#ff375f]/20">
-            🍦
-          </div>
-          <h1 className="text-balance text-[40px] font-bold leading-[1.05] tracking-tight md:text-[56px]">
-            Vales que no se repiten.
-          </h1>
-          <p className="mx-auto mt-4 max-w-xl text-pretty text-[19px] leading-snug text-[#6e6e73]">
-            Para fiestas de curso, colegios y eventos: un helado por niño, una colación por persona, sin papeles
-            perdidos ni dobles entregas.
-          </p>
-          <Link
-            to="/vales/ingresar"
-            className="mt-8 inline-flex h-[52px] items-center gap-2 rounded-full bg-[#0071e3] px-7 text-[17px] font-medium text-white transition hover:bg-[#0077ed] active:scale-[0.98]"
-          >
-            <LogIn className="h-5 w-5" /> Ingresar
-          </Link>
-          <p className="mt-3 text-[13px] text-[#86868b]">Para organizadores. Las familias solo abren su link y escanean el QR del mesón.</p>
-        </div>
-
-        <div className="mt-12 grid gap-3 md:grid-cols-3">
-          {steps.map((s) => (
-            <Card key={s.title} className="p-5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0071e3]/10 text-[#0071e3]">
-                {s.icon}
-              </div>
-              <div className="mt-3 text-[17px] font-semibold tracking-tight">{s.title}</div>
-              <div className="mt-1 text-[15px] leading-snug text-[#6e6e73]">{s.body}</div>
-            </Card>
-          ))}
-        </div>
-
-      </main>
-    </Screen>
-  );
+  // La presentación pública vive en la portada estática (index.html); aquí solo entra el organizador.
+  return <Navigate to={loginPath()} replace />;
 }
 
 function Dashboard({ user }: { user: ValesUser }) {

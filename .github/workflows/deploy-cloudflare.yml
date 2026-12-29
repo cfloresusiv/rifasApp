@@ -1,15 +1,16 @@
 # Publica Canjea USIV (vales) y el frontend de rifas en Cloudflare Pages (con base D1).
-# Corre solo al subir cambios a master o a mano desde la pestaña Actions.
+# master publica en producción; cualquier otra rama publica una vista previa (<rama>.canjea-usiv.pages.dev)
+# sin aplicar migraciones. También se puede correr a mano desde la pestaña Actions.
 # Necesita dos secretos del repositorio: CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID.
 name: Desplegar en Cloudflare
 
 on:
   push:
-    branches: [master]
+    branches: ['**']
   workflow_dispatch:
 
 concurrency:
-  group: cloudflare-production
+  group: cloudflare-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -70,6 +71,7 @@ jobs:
           grep database_id wrangler.toml
 
       - name: Aplicar migraciones de la base
+        if: github.ref_name == 'master'
         run: npx wrangler d1 migrations apply "$D1_NAME" --remote
 
       - name: Crear el proyecto de Pages si no existe
@@ -78,4 +80,4 @@ jobs:
             grep -qiE "already exists|already in use|8000002" /tmp/create.log
 
       - name: Publicar
-        run: npx wrangler pages deploy dist --project-name="$PROJECT_NAME" --branch=master --commit-dirty=true
+        run: npx wrangler pages deploy dist --project-name="$PROJECT_NAME" --branch="${{ github.ref_name }}" --commit-dirty=true

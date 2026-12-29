@@ -1,0 +1,38 @@
+# Seguridad básica para todo el sitio.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Pantallas privadas (paneles, links por casa, vales): fuera de los buscadores.
+/vales
+  X-Robots-Tag: noindex, nofollow
+/vales/*
+  X-Robots-Tag: noindex, nofollow
+/v/*
+  X-Robots-Tag: noindex, nofollow
+/c/*
+  X-Robots-Tag: noindex, nofollow
+/h/*
+  X-Robots-Tag: noindex, nofollow
+/rifas
+  X-Robots-Tag: noindex, nofollow
+/r/*
+  X-Robots-Tag: noindex, nofollow
+/login
+  X-Robots-Tag: noindex, nofollow
+/raffles/*
+  X-Robots-Tag: noindex, nofollow
+/admin
+  X-Robots-Tag: noindex, nofollow
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+/app
+  X-Robots-Tag: noindex, nofollow
+/app.html
+  X-Robots-Tag: noindex, nofollow
+/api/*
+  X-Robots-Tag: noindex, nofollow
+
+# Archivos con hash: caché larga.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,12 @@
+# La portada (/) es HTML estático para buscadores. Todo lo demás es la app (app.html).
+/vales        /app.html 200
+/vales/*      /app.html 200
+/v/*          /app.html 200
+/c/*          /app.html 200
+/h/*          /app.html 200
+/rifas        /app.html 200
+/r/*          /app.html 200
+/login        /app.html 200
+/raffles/*    /app.html 200
+/admin        /app.html 200
+/admin/*      /app.html 200
